@@ -25,6 +25,11 @@ function ownExecution(method: string, resume: boolean): string {
   return wrapped.slice(0, -1) + "})}";
 }
 
+export function patchSubagentPromiseTracking(port: string): string {
+  return replaceOnce(port, /(\([\w$]+,[\w$]+=!1(?:,[\w$]+)?\)=>(?:\(|\{if\())([\w$]+\.add\(([\w$]+)\))/u,
+    (_match, start, add, work) => `${start}${helper}.trackSubagentExecution(${work}),${add}`);
+}
+
 export function patchSubagentExecution(runtime: string): string {
   if (runtime.includes(".withSubagentExecution(")) {
     if (runtime.split(".withSubagentExecution(").length !== 4 || !runtime.includes(".trackSubagentExecution(")
@@ -34,8 +39,7 @@ export function patchSubagentExecution(runtime: string): string {
     return runtime;
   }
   runtime = patchFunction(runtime, "createExploreSubagentPort", port => {
-    port = replaceOnce(port, /(\([\w$]+,[\w$]+=!1\)=>\()([\w$]+\.add\(([\w$]+)\))/u,
-      (_match, start, add, work) => `${start}${helper}.trackSubagentExecution(${work}),${add}`);
+    port = patchSubagentPromiseTracking(port);
     for (const [name, next] of [["run", "start"], ["start", "getTask"]]) {
       const begin = port.indexOf(`,async ${name}(`);
       const end = port.indexOf(`,async ${next}(`, begin + 1);
