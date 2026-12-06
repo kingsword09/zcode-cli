@@ -21,7 +21,7 @@ function escape(value: string): string {
 function namedFunction(runtime: string, label: string): FunctionExpression {
   const name = symbol(runtime, label);
   const match = unique(
-    [...runtime.matchAll(new RegExp(`(?:async )?function ${name}\\(`, "gu"))],
+    [...runtime.matchAll(new RegExp(`(?:async )?function ${escape(name)}\\(`, "gu"))],
     `${label} function`
   );
   const fn = parseExpressionAt(runtime, match.index!, { ecmaVersion: "latest" });
