@@ -30,6 +30,7 @@ function namedFunction(runtime: string, label: string): FunctionExpression {
 }
 
 export function hasRuntimeSharedOAuth(runtime: string): boolean {
+  if (hasRuntimeNativeSharedOAuth(runtime)) return hasRuntimeNativeSharedOAuthPatch(runtime);
   if (!runtime.includes(marker)) return false;
   try {
     const body = (name: string) => { const fn = namedFunction(runtime, name); return runtime.slice(fn.start, fn.end); };
@@ -47,9 +48,99 @@ export function hasRuntimeSharedOAuth(runtime: string): boolean {
   } catch { return false; }
 }
 
+function hasRuntimeNativeSharedOAuth(runtime: string): boolean {
+  try {
+    const body = (name: string) => { const fn = namedFunction(runtime, name); return runtime.slice(fn.start, fn.end); };
+    const login = body("loginZCodeCli"), resolver = body("createCodingPlanApiKeyResolver");
+    const exchange = symbol(runtime, "exchangeZaiBusinessToken");
+    return login.includes(`${exchange}(`)
+      && login.indexOf(`${exchange}(`) < login.indexOf(".saveZaiLoginCredentials({accessToken:")
+      && resolver.includes("rejectedProjectTokenFingerprint:");
+  } catch { return false; }
+}
+
+function hasRuntimeNativeSharedOAuthPatch(runtime: string): boolean {
+  try {
+    const body = (name: string) => { const fn = namedFunction(runtime, name); return runtime.slice(fn.start, fn.end); };
+    const snapshot = body("readStandaloneAccountProviderConfigSnapshot");
+    const headers = body("createStandaloneProviderRuntimeHeadersPort");
+    const resolver = body("createCodingPlanApiKeyResolver");
+    return snapshot.includes(`${helper}.sharedOAuthCredentialReader(`)
+      && headers.includes(`${helper}.sharedOAuthCredentialReader(`)
+      && headers.includes("$zSharedProviders.set(")
+      && headers.includes("loadOAuthSessionSnapshot()")
+      && resolver.includes("$zBusinessToken")
+      && resolver.includes("zaiBusinessToken:");
+  } catch { return false; }
+}
+
+function patchRuntimeNativeSharedOAuth(runtime: string): string {
+  const snapshot = namedFunction(runtime, "readStandaloneAccountProviderConfigSnapshot");
+  const [snapshotStore] = snapshot.params;
+  if (snapshotStore?.type !== "Identifier") incompatible("snapshot credential store changed");
+  const snapshotSource = runtime.slice(snapshot.start, snapshot.end);
+  const providers = unique([...snapshotSource.matchAll(new RegExp(`(${identifier})=(${identifier})\\.providers`, "gu"))], "provider catalog");
+  const identities = unique([...snapshotSource.matchAll(new RegExp(`await (${identifier})\\.loadMany\\((${identifier})\\)`, "gu"))], "provider identities");
+  if (identities[1] !== snapshotStore.name) incompatible("provider identity store changed");
+  const snapshotStart = snapshot.start + identities.index!;
+  const snapshotEnd = snapshotStart + identities[0].length;
+  const snapshotReplacement = `await ${helper}.sharedOAuthCredentialReader(${snapshotStore.name},async()=>${providers[1]}).loadMany(${identities[2]})`;
+
+  const resolver = namedFunction(runtime, "createCodingPlanApiKeyResolver");
+  const resolverSource = runtime.slice(resolver.start, resolver.end);
+  const exportedResolver = unique([...resolverSource.matchAll(new RegExp(`return\\{resolveMaterial:(${identifier}),async resolve\\(`, "gu"))], "resolver export");
+  const businessExchange = symbol(runtime, "exchangeZaiBusinessToken");
+  const resolverInjection = `let $zResolve=${exportedResolver[1]};${exportedResolver[1]}=r(async($zInput,$zOptions)=>{try{return await $zResolve($zInput,$zOptions)}catch($zFailure){if($zInput.family!=="zai"||$zFailure?.code!=="project_token_http_401")throw $zFailure;let $zBusinessToken;try{$zBusinessToken=await ${businessExchange}(e.httpClient,$zInput.accessToken,$zOptions?.signal)}catch{$zOptions?.signal?.throwIfAborted();throw $zFailure}if(!$zBusinessToken||$zBusinessToken===$zInput.accessToken)throw $zFailure;let $zMaterial=await $zResolve({...$zInput,accessToken:$zBusinessToken},$zOptions);return{...$zMaterial,zaiBusinessToken:$zBusinessToken}}},"resolveLegacyOAuth");`;
+  const resolverStart = resolver.start + exportedResolver.index!;
+
+  const headers = namedFunction(runtime, "createStandaloneProviderRuntimeHeadersPort");
+  const [headerStore] = headers.params;
+  if (headerStore?.type !== "Identifier") incompatible("request credential store changed");
+  const headerSource = runtime.slice(headers.start, headers.end);
+  const account = unique([...headerSource.matchAll(new RegExp(`let (${identifier})=(${identifier})\\.providerId\\.trim\\(\\),(${identifier})=\\2\\.accountAccess;`, "gu"))], "request account identity");
+  const headerStart = headers.start + account.index!;
+  const headerEnd = headerStart + account[0].length;
+  const headerReplacement = `${account[0]}$zSharedProviders.set(${account[1]},{providerId:${account[1]},family:${account[3]}?.accountType});`;
+  const request = unique([...headerSource.matchAll(new RegExp(`resolveMaterial\\(\\{family:(${identifier}),accessToken:(${identifier}),accountIdentity:(${identifier}),rejectedProjectTokenFingerprint:`, "gu"))], "shared request material");
+  const resolverPort = unique([...headerSource.matchAll(new RegExp(`(${identifier})\\.resolveMaterial\\(\\{family:`, "gu"))], "request resolver port");
+  const resolved = unique([...headerSource.matchAll(new RegExp(`if\\((${identifier})=(${identifier})\\.token,(${identifier})=\\2\\.apiKeyId,`, "gu"))], "resolved request material");
+  const identityKey = symbol(runtime, "standaloneAccountIdentityCredentialKey");
+  const oauthKey = symbol(runtime, "oauthCredentialKey");
+  const accountScope = unique([...headerSource.matchAll(new RegExp(`(${identifier})=\\(0,(${identifier})\\.createHash\\)\\("sha256"\\)\\.update\\(JSON\\.stringify\\(\\[${account[1]},${request[1]},${request[3]},${request[2]}\\]\\)\\)\\.digest\\("hex"\\)`, "gu"))], "request account scope");
+
+  const tokenKey = unique([...headerSource.matchAll(new RegExp(`,(${identifier})=${oauthKey}\\((${identifier})\\),(${identifier})=`, "gu"))], "OAuth credential key");
+  if (tokenKey[2] !== request[1] || tokenKey[3] !== request[2]) incompatible("request credential key changed");
+  const staleCredential = `(await ${headerStore.name}.load(${tokenKey[1]}))?.trim()!==${request[2]}||`;
+  const staleCredentialIndex = headerSource.indexOf(staleCredential, resolved.index!);
+  if (staleCredentialIndex < 0 || headerSource.indexOf(staleCredential, staleCredentialIndex + 1) >= 0) {
+    incompatible("request credential comparison missing or ambiguous");
+  }
+  const credentialCheckStart = headers.start + staleCredentialIndex;
+  const credentialCheckEnd = credentialCheckStart + staleCredential.length;
+  const migration = `if(${request[1]}==="zai"&&${resolved[2]}.zaiBusinessToken&&${resolved[2]}.zaiBusinessToken!==${request[2]}){`
+    + `${account[2]}.abortSignal?.throwIfAborted();let $zOauthSnapshot=await ${headerStore.name}.loadOAuthSessionSnapshot(),$zOauthKey=${oauthKey}(${request[1]});`
+    + `if($zOauthSnapshot["oauth:active_provider"]!==${request[1]}||$zOauthSnapshot[$zOauthKey]!==${request[2]}||await ${headerStore.name}.load(${identityKey}(${account[1]}))!==${request[3]}`
+    + `||!await ${headerStore.name}.updateMany({[$zOauthKey]:${resolved[2]}.zaiBusinessToken},{expected:$zOauthSnapshot}))throw ${resolverPort[1]}.clear(),new Error("project_token_scope_invalidated");`
+    + `${request[2]}=${resolved[2]}.zaiBusinessToken;${accountScope[1]}=(0,${accountScope[2]}.createHash)("sha256").update(JSON.stringify([${account[1]},${request[1]},${request[3]},${request[2]}])).digest("hex");}`;
+  const edits = [
+    { start: snapshotStart, end: snapshotEnd, value: snapshotReplacement },
+    { start: resolverStart, end: resolverStart, value: resolverInjection },
+    { start: headers.body.start + 1, end: headers.body.start + 1,
+      value: `let $zSharedProviders=new Map;${headerStore.name}=${helper}.sharedOAuthCredentialReader(${headerStore.name},async()=>[...$zSharedProviders.values()]);` },
+    { start: credentialCheckStart, end: credentialCheckEnd,
+      value: `(await ${headerStore.name}.load(${tokenKey[1]}))?.trim()!==(${resolved[2]}.zaiBusinessToken??${request[2]})||` },
+    { start: headerStart, end: headerEnd, value: headerReplacement },
+    { start: headers.start + resolved.index!, end: headers.start + resolved.index!, value: migration }
+  ].sort((left, right) => right.start - left.start);
+  for (const edit of edits) runtime = runtime.slice(0, edit.start) + edit.value + runtime.slice(edit.end);
+  if (!hasRuntimeNativeSharedOAuthPatch(runtime)) incompatible("native shared OAuth postcondition failed");
+  return runtime;
+}
+
 /** Keep the Desktop credential contract across both login transports and standalone requests. */
 export function patchRuntimeSharedOAuth(runtime: string): string {
   if (hasRuntimeSharedOAuth(runtime)) return runtime;
+  if (hasRuntimeNativeSharedOAuth(runtime)) return patchRuntimeNativeSharedOAuth(runtime);
   if (runtime.includes(marker)) incompatible("partial patch");
   const edits: { start: number; end: number; value: string }[] = [];
   const replace = (fn: FunctionExpression, pattern: RegExp, change: (match: RegExpMatchArray) => string, name: string) => {

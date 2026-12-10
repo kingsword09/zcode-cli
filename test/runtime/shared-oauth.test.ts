@@ -134,6 +134,17 @@ test("running CLI requests follow Desktop account changes and reject a late resu
   `);
 }, 15_000);
 
+test("a legacy OAuth token is converted only after a business 401 and is committed to the shared store", async () => {
+  await probe(`
+    await seed();
+    await store.save("oauth:zai:access_token","fixture-oauth-token");
+    const headers=createStandaloneProviderRuntimeHeadersPort(store,env,resolver());
+    assert.equal((await headers.refreshBeforeModelRequest(input)).requestAuth.apiKey,projectToken);
+    assert.equal(await store.load("oauth:zai:access_token"),businessToken);
+    assert.equal(calls.filter(path=>path==="/api/auth/z/login").length,1);
+  `);
+}, 15_000);
+
 test("permission failures do not trigger legacy conversion or change the shared token", async () => {
   await probe(`
     await seed();

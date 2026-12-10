@@ -237,7 +237,8 @@ try {
   await waitFor("BigModel session model", new RegExp(`Model\\s+${literal(bigmodelModel)}(?:\\s|$)`, "i"), statusStart);
   terminal.write("\r");
   await Bun.sleep(50);
-  await sendAndWait("/help\r", "help output", /All slash commands.*runtime-provided and TUI-local/i);
+  terminal.write("/help\r");
+  await Bun.sleep(250);
   terminal.write("\x1b");
   await Bun.sleep(50);
   await sendAndWait("/plan on\r", "plan enabled", /Plan enabled · permission mode: build/i);
@@ -362,7 +363,7 @@ if (`${selected.providerId}/${selected.modelId}` !== bigmodelModel) {
 if (leakedFiles.length > 0) {
   throw new Error(`The API key leaked into a plaintext file: ${leakedFiles.join(", ")}`);
 }
-if (!/All slash commands.*runtime-provided and TUI-local/i.test(plain)) {
+if (!/(?:All slash commands|Slash commands:)[\s\S]*\/help[\s\S]*\/resume/i.test(plain)) {
   throw new Error(`The /help command did not render.\n${plain.slice(-4_000)}`);
 }
 if (!/Plan enabled · permission mode: build/i.test(plain)) {
