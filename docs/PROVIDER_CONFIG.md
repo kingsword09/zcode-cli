@@ -49,6 +49,8 @@ The example deliberately contains three different model configurations:
 
 The disabled `coding-plan-example` provider demonstrates template inheritance,
 the Coding Plan API-key type and a built-in logo. It is separate from account login.
+The disabled `google` and `gemini-generate-content` providers demonstrate both
+native Gemini protocols; see [Google Gemini](#google-gemini).
 
 To configure a real provider:
 
@@ -125,13 +127,85 @@ credential store; the example does not manufacture an account provider.
 
 | Path under `config.api` | Type / values | Meaning |
 | --- | --- | --- |
-| `type` | `"anthropic-messages"`, `"openai-chat-completions"`, `"openai-responses"` | Wire protocol understood by the endpoint |
+| `type` | `"anthropic-messages"`, `"openai-chat-completions"`, `"openai-responses"`, `"google-interactions"`, `"google-generative-ai"` | Wire protocol understood by the endpoint |
 | `baseUrl` | Optional string or `null` | API root; the effective configuration must resolve to a valid URL |
 | `headers` | Optional object of string values or `null` | Additional HTTP headers, e.g. `{"X-Client-Name":"zcode-cli"}` |
 
 Fields can be inherited from a template. A standalone custom provider needs an
 effective API type, base URL and usable authentication. `headers` is a map of
 header names to strings; it is not a place for model request-body parameters.
+
+## Google Gemini
+
+Runtime 4.2.0 includes Google's native Interactions and generateContent APIs.
+Use `templateId: "google"` to inherit the official endpoint, model IDs,
+capabilities and option maps. Obtain a key from
+[Google AI Studio](https://aistudio.google.com/apikey). For a new personal file:
+
+```json
+{
+  "schemaVersion": 1,
+  "config": {
+    "providerConfigRules": {
+      "providerRules": [{
+        "providerId": "google",
+        "templateId": "google",
+        "providerName": "Google Gemini",
+        "config": {
+          "group": "standard-personal",
+          "access": { "type": "api-key", "apiKey": "YOUR_GOOGLE_API_KEY" }
+        }
+      }]
+    },
+    "modelConfigRules": {
+      "providerModelRules": [],
+      "manualProviderModelRules": []
+    },
+    "defaultModelSelection": { "providerId": "google", "modelId": "gemini-4-argon" }
+  }
+}
+```
+
+Merge the provider rule into an existing file and preserve its other rules and
+default selection. Save it privately (mode 600 on macOS/Linux), then select it
+with `/model` or run:
+
+```sh
+zcode -p 'Reply with exactly: ok' --model google/gemini-4-argon --effort low
+```
+
+Template models need no duplicated `personalModelIds` or capability overrides.
+The CLI also resolves their inherited IDs for explicit `--model` selections.
+The bundled Google template includes Carbon, Neon, Hydrogen and Argon; `/model`
+shows the models available in the active catalog.
+
+| Template / API type | API root | Request path |
+| --- | --- | --- |
+| `google` / `google-interactions` | `https://generativelanguage.googleapis.com/v1beta` | `/interactions` |
+| `google` with `api.type: "google-generative-ai"` | `https://generativelanguage.googleapis.com/v1beta` | `/models/{modelId}:streamGenerateContent?alt=sse` |
+| `opencode-go-google` / `google-generative-ai` | `https://opencode.ai/inference/go/google/v1beta` | `/models/{modelId}:streamGenerateContent?alt=sse` |
+| `opencode-zen-google` / `google-generative-ai` | `https://opencode.ai/inference/google/v1beta` | `/models/{modelId}:streamGenerateContent?alt=sse` |
+
+To use generateContent or a compatible gateway, override `config.api.type` and
+`config.api.baseUrl` on the Google rule. Supply the API root, including its
+version prefix; the runtime appends the request path. OpenCode templates use an
+OpenCode key and their own model membership. A custom provider without a template
+can set either Google API type and list models in `personalModelIds`.
+
+Both APIs use `x-goog-api-key`. The runtime preserves Google thought signatures
+across tool calls and saved sessions. Interactions sends the complete history
+with `store: false` and no `previous_interaction_id`. Gemini 4 Argon/Carbon accept
+`low`, `medium`, `high`; Neon/Hydrogen also accept `xhigh`. Use `/effort list` for
+the selected model; Gemini 4 has no `disabled` level. Keep the catalog's option
+maps, whose protocol-specific request fields differ:
+
+| Option | generateContent | Interactions |
+| --- | --- | --- |
+| Reasoning | `generationConfig.thinkingConfig.thinkingLevel` | `generation_config.thinking_level` |
+| Output limit | `generationConfig.maxOutputTokens` | `generation_config.max_output_tokens` |
+
+Vertex AI authentication, Google native search, and Interactions server-side
+agents/background execution are outside this runtime's Gemini integration.
 
 ## Model fields: smart configuration
 
