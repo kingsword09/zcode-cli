@@ -265,6 +265,24 @@ Provider 文件中的 `config.defaultModelSelection` 决定新会话使用的模
 保存的选择未指定推理选项时，runtime 使用该模型的目录默认值补齐。
 已经明确选择的推理强度会保留。
 
+## 在 TUI 中管理提供商
+
+输入 `/provider`，或打开 **/settings > Manage providers**，可以从上游模板添加提供商，
+也可以填写自定义端点。支持 Anthropic Messages、OpenAI Chat Completions/Responses
+和两种原生 Gemini API。可以替换或移除 API Key、修改地址及名称、启停提供商，以及
+管理模型 ID。输入 Key 时显示掩码，已保存的 Key 不会返回 TUI；账号类提供商继续通过
+`/login` 管理。
+
+进入 **Models > 某个模型 > Model settings**，可编辑上下文窗口、输出上限、图片/视频/PDF
+能力、结构化输出、原生联网搜索、对话中系统消息、推理等级和请求参数映射。智能配置只
+保存个人覆盖；手动配置固定可编辑字段。清空智能配置字段可恢复继承，也可以选择
+**Restore upstream defaults**。模型设置先保存在草稿中，选择 **Save model settings**
+后才写入，Esc 放弃修改。如果桌面端同时修改配置，旧草稿会被拒绝，需要重新打开模型。
+
+修改通过原生配置服务写入与桌面端共享的 provider 文件。已禁用或尚未配置 Key 的
+提供商和模型仍可管理。移除或禁用当前/默认模型前，会先要求选择替代模型。
+**Set default model** 同时应用到当前会话并保存为新会话默认值；`/model` 仍只切换当前会话。
+
 ## 首次设置
 
 第一次交互启动会显示设置向导，可选择 **Sign in**、**Custom provider** 或 **Skip for now**。

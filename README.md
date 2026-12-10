@@ -502,6 +502,11 @@ For general fact finding, avoid forcing Browser Use when a search capability is
 available. Use direct page URLs where possible, and use the Desktop in-app
 browser for interactive login or verification flows.
 
+Use `/provider` or **/settings > Manage providers** to manage API-key providers,
+endpoints, model IDs and advanced model settings directly in the terminal. These
+changes share Desktop's native provider configuration. See
+[interactive provider management](docs/CONFIGURATION.md#manage-providers-in-the-tui).
+
 ## Requirements
 
 - Node.js 22.19 or newer;

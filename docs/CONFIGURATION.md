@@ -309,6 +309,29 @@ switch. A resumed session can retain its saved selection.
 Reasoning options omitted from a saved selection are completed using that
 model's registry defaults. Explicit reasoning choices remain intact.
 
+## Manage providers in the TUI
+
+Open `/provider` or **/settings > Manage providers** to add a provider from the
+upstream templates or enter a custom endpoint. Supported protocols include
+Anthropic Messages, OpenAI Chat Completions/Responses and both native Gemini APIs.
+You can replace/remove an API key, edit the endpoint and display name, enable or
+disable a provider, and manage its model IDs. Keys are masked when entered; saved
+keys are never returned to the TUI. Account-based providers remain under `/login`.
+
+Select **Models > a model > Model settings** to edit context/output token limits,
+image/video/PDF capabilities, structured output, native web search, system-message
+support, reasoning levels and request mappings. Smart configuration saves only
+personal overrides; manual configuration fixes the editable fields. Clear a smart
+field to inherit it, or choose **Restore upstream defaults**. Model settings are a
+draft: **Save model settings** commits it, and Esc discards it. A concurrent Desktop
+edit rejects a stale draft; reopen the model to load the latest values.
+
+Changes use the native provider config service and the same provider file as
+Desktop. Disabled providers/models and providers without keys remain manageable.
+Removing or disabling the saved default/current model first asks for a replacement.
+**Set default model** applies the selection to this session and saves it for new
+sessions; `/model` remains a session-only switch.
+
 ## First-run setup
 
 The setup wizard appears on the first interactive launch. Choose **Sign in**,
