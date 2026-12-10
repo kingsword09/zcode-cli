@@ -71,6 +71,9 @@ Counts describe this reset, not an assertion that future suites must have a fixe
 | `guarded-permission-tui.test.ts` | A destructive command executes before single-use approval. |
 | `custom-command-shell.test.ts` | Custom command shell blocks execute during expansion instead of reaching the model's permission-controlled Bash path. |
 | `google-provider.test.ts` | Template-based Gemini models are rejected at startup, native Google auth/options are lost, tool signatures disappear after resume, or Interactions stores server-side history. |
+| `provider-manager.test.ts` | Provider details, template model membership or safe API-endpoint validation disappear from the interactive provider manager. |
+| `provider-management-patch.test.ts` | Native mutations lose keys/models, stale or invalid drafts overwrite configuration, default protections fail, or bridge patches stop being idempotent. |
+| `provider-management.test.ts` | Provider/model panels leave settings, leak keys, lose drafts/hidden fields, hide web-search controls, or save partial additions after validation errors. |
 | `workspace-paths.test.ts` | The actual runtime cannot find nested workspace files. |
 
 ### Real Node persistence: `test:node`

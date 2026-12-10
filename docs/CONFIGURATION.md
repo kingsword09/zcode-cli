@@ -309,6 +309,38 @@ switch. A resumed session can retain its saved selection.
 Reasoning options omitted from a saved selection are completed using that
 model's registry defaults. Explicit reasoning choices remain intact.
 
+## Manage providers in the TUI
+
+Open **/settings > Model providers** to manage API-key providers and models.
+Choose **Add provider**, select a Desktop template or custom endpoint, and fill
+in the name, API format, endpoint and masked key in one setup panel. Existing
+providers use the same panel. Blank replacement keys preserve stored credentials;
+removal is a separate switch. Account providers remain under `/login`.
+
+**Models and capabilities > Add model** opens a model editor before anything is
+saved. Enter the model ID, then configure the context window and output limit.
+**Advanced configuration** contains image/video/PDF input, structured output,
+native web search, system messages during conversation, and reasoning levels
+and request mappings. The native web-search switch declares the endpoint's
+capability; enable it only for models that implement native search.
+
+The same panel edits existing models. Smart configuration inherits blank fields
+from Desktop's catalog; manual configuration fixes the editable fields. Model IDs
+are resolved against the upstream rules when you leave the ID field. **Restore
+upstream defaults** clears the editable overrides while preserving other settings.
+
+Use Tab/Shift+Tab or arrows to move between fields, Left/Right to change choices,
+and **Save** or Ctrl+S to commit the draft. Esc/Cancel discards the draft. Long
+forms scroll within the panel, and validation errors keep the form open. Adding
+a model saves its membership and settings together. Concurrent Desktop edits
+reject stale drafts instead of overwriting newer configuration.
+
+All changes use the native provider config service and the shared provider file.
+Disabled providers/models and providers without keys remain manageable. Before
+removing or disabling the saved default/current model, choose a replacement.
+**Default model** applies the selection to this session and saves it for new
+sessions; `/model` remains a session-only switch.
+
 ## First-run setup
 
 The setup wizard appears on the first interactive launch. Choose **Sign in**,

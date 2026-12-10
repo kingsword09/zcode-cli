@@ -83,6 +83,15 @@ export type ListPluginReferences = () => Promise<unknown>;
 
 /** Stable boundary consumed by the local TUI; upstream details stay in the bridge. */
 export interface RuntimeAdapter {
+  readProviderConfig?: () => Promise<unknown>;
+  createProvider?: (input: { templateId?: string; providerName: string; apiKey: string; apiType?: string; baseUrl?: string }) => Promise<unknown>;
+  saveProviderConfig?: (input: { providerId: string; templateId?: string | null; providerName?: string; enabled?: boolean; config: unknown; revision?: string }) => Promise<unknown>;
+  deleteProvider?: (providerId: string) => Promise<unknown>;
+  addProviderModel?: (providerId: string, modelId: string, config?: unknown, smart?: boolean, revision?: string) => Promise<unknown>;
+  resolveProviderModelConfig?: (providerId: string, modelId: string) => Promise<unknown>;
+  deleteProviderModel?: (providerId: string, modelId: string) => Promise<unknown>;
+  setProviderModelEnabled?: (providerId: string, modelId: string, enabled: boolean) => Promise<unknown>;
+  saveProviderModelConfig?: (input: { providerId: string; modelId: string; config: unknown; smart: boolean; revision: string }) => Promise<unknown>;
   retuneWorkflowConcurrency?: (input: { runId: string; maxConcurrency: number | null }) => Promise<unknown>;
   saveWorkflowRun?: (input: { runId: string; name: string; scope: "project" | "global"; description: string; overwrite?: boolean }) => Promise<unknown>;
   listSavedWorkflows?: () => Promise<unknown>;

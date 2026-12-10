@@ -31,6 +31,8 @@ import { hasRuntimeBrowserUrlOpening, patchRuntimeBrowserUrlOpening } from "./ru
 export { hasRuntimeBrowserUrlOpening, patchRuntimeBrowserUrlOpening } from "./runtime-browser-patches.ts";
 import { hasRuntimeAppServerStandaloneAuth, patchRuntimeAppServerStandaloneAuth } from "./runtime-app-server-patches.ts";
 export { hasRuntimeAppServerStandaloneAuth, patchRuntimeAppServerStandaloneAuth } from "./runtime-app-server-patches.ts";
+import { hasRuntimeProviderManagement, patchRuntimeProviderManagement } from "./runtime-provider-management-patch.ts";
+export { hasRuntimeProviderManagement, patchRuntimeProviderManagement } from "./runtime-provider-management-patch.ts";
 import { hasRuntimeConfigurationDiagnostics, patchRuntimeConfigurationDiagnostics } from "./runtime-config-diagnostic-patches.ts";
 import { hasRuntimeResolvedContextWindow, patchRuntimeResolvedContextWindow } from "./runtime-context-window-patches.ts";
 export { hasRuntimeResolvedContextWindow, patchRuntimeResolvedContextWindow } from "./runtime-context-window-patches.ts";
@@ -1009,7 +1011,8 @@ export function patchRuntimeModelCatalogReload(runtime: string): string {
     .replace("/model [list|main|lite|provider/model]", "/model [list|provider/model]")
     .replace("Use /model <provider/model>, /model main, or /model lite.", "Use /model <provider/model> to switch this session.");
   if (/reloadModelOptions:[A-Za-z_$][\w$]*\.reloadModelOptions/u.test(runtime)
-    && runtime.includes(".reloadModelOptions=async()=>")) return runtime;
+    && runtime.includes(".reloadModelOptions=async()=>")
+    && hasRuntimeProviderManagement(runtime)) return runtime;
   const list = /([A-Za-z_$][\w$]*)\.listModelOptions=async\(\)=>\(await ([A-Za-z_$][\w$]*)\(\)\)\.listModels\?\.\(\)\?\?\[\]/u.exec(runtime);
   const factoryStart = list ? runtime.lastIndexOf("function ", list.index) : -1;
   const option = /listModelOptions:([A-Za-z_$][\w$]*)\.listModelOptions/u.exec(runtime);
@@ -1037,10 +1040,11 @@ export function patchRuntimeModelCatalogReload(runtime: string): string {
     if (!registry || !runtime.includes('"ProviderRegistryService"') || !/refresh\([^)]*="explicit"\)/u.test(runtime)) {
       throw new Error("ZCode runtime is incompatible with model catalog reload (registry refresh anchor missing).");
     }
-    return runtime
+    const management = patchRuntimeProviderManagement(runtime, registry);
+    return management
       .replace(registryList[0], `${registryList[0]},reloadModels:${label}(async()=>{await ${context}.providerRegistry.refresh("cli-model-catalog");return ${registryList[2]}(${context}.providerRegistry)},"reloadModels")`)
       .replace(list[0], `${bridge}.reloadModelOptions=async()=>await(await ${getApp}()).reloadModels(),${bridge}.readDefaultModel=async()=>{await ${getApp}();let $zSelection=await(await ${registry}).modelSelectionConfigRepository.read();return $zSelection?$zSelection.providerId+"/"+$zSelection.modelId:void 0},${bridge}.setDefaultModel=async $zModel=>{let $zApp=await ${getApp}(),$zIndex=$zModel.indexOf("/"),$zSelection={providerId:$zModel.slice(0,$zIndex),modelId:$zModel.slice($zIndex+1)};if($zIndex<=0||!$zApp.getModelOption($zSelection))throw new Error("Unknown default model: "+$zModel);await(await ${registry}).modelSelectionConfigRepository.saveConfiguredDefault($zSelection);return await ${bridge}.setTransientModel($zModel)},${list[0]}`)
-      .replace(option[0], `readDefaultModel:${option[1]}.readDefaultModel,setDefaultModel:${option[1]}.setDefaultModel,reloadModelOptions:${option[1]}.reloadModelOptions,${option[0]}`);
+      .replace(option[0], `readDefaultModel:${option[1]}.readDefaultModel,setDefaultModel:${option[1]}.setDefaultModel,reloadModelOptions:${option[1]}.reloadModelOptions,readProviderConfig:${option[1]}.readProviderConfig,createProvider:${option[1]}.createProvider,saveProviderConfig:${option[1]}.saveProviderConfig,deleteProvider:${option[1]}.deleteProvider,addProviderModel:${option[1]}.addProviderModel,deleteProviderModel:${option[1]}.deleteProviderModel,setProviderModelEnabled:${option[1]}.setProviderModelEnabled,saveProviderModelConfig:${option[1]}.saveProviderModelConfig,resolveProviderModelConfig:${option[1]}.resolveProviderModelConfig,${option[0]}`);
   }
   throw new Error("ZCode runtime is incompatible with model catalog reload (registry bridge anchor missing).");
 }
@@ -1812,6 +1816,7 @@ export const runtimePatchPlan: readonly RuntimePatchDefinition[] = [
     apply: patchRuntimeModelCatalogReload,
     verify: (runtime) => /reloadModelOptions:[A-Za-z_$][\w$]*\.reloadModelOptions/u.test(runtime)
       && runtime.includes(".reloadModelOptions=async()=>")
+      && hasRuntimeProviderManagement(runtime)
   },
   {
     id: "goal-failure-pause",
