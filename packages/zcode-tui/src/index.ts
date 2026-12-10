@@ -70,6 +70,7 @@ import { listRecentSessions, sessionChoiceItem } from "./session-picker.ts";
 import { readBackgroundTaskOutput } from "./background-task-output.ts";
 import { BoundedToolText, toolTextValue } from "./bounded-tool-text.ts";
 import { choose, promptText, type ChoiceItem } from "./choice-dialog.ts";
+import { promptForm, type FormField, type FormValues } from "./form-dialog.ts";
 import {
   initialColorScheme,
   queryTerminalColorScheme,
@@ -1554,7 +1555,6 @@ class ZCodeTui {
       { name: "rename", description: "Rename the current session", argumentHint: "<title>" },
       { name: "config", description: "Configure ZCode TUI settings" },
       { name: "settings", description: "Configure ZCode TUI settings" },
-      { name: "provider", description: "Manage model providers, API keys and models" },
       { name: "search", description: "Search the retained transcript", argumentHint: "<text>|next|prev|clear" },
       { name: "transcript", description: "Navigate and expand individual transcript blocks", argumentHint: "next|prev|latest|close" },
       { name: "exit", description: "Exit ZCode" }
@@ -1915,10 +1915,6 @@ class ZCodeTui {
     }
     if (input === "/config" || input === "/settings") {
       await this.showConfiguration();
-      return;
-    }
-    if (input === "/provider") {
-      await this.showProviderManager();
       return;
     }
     if (input === "/setup") {
@@ -4392,7 +4388,8 @@ class ZCodeTui {
         const providers = readManagedProviders(snapshot);
         const effective = readEffectiveProviders(snapshot);
         const items: ChoiceItem[] = [
-          { value: "__add_provider__", label: "Add provider", description: "Connect an API-key provider or choose an installed template" },
+          { value: "__add_provider__", label: "Add provider", description: "Open the provider setup panel · API format, endpoint and key" },
+          { value: "__default_model__", label: "Default model", description: "Choose the model used by new sessions and this session" },
           ...providers.map(provider => {
             const live = effective.find(item => item.providerId === provider.providerId);
             return {
@@ -4410,7 +4407,7 @@ class ZCodeTui {
         ];
         const selected = await this.showChoice({
           title: "Model providers",
-          prompt: "Manage API providers, credentials and model IDs. Changes save to the shared provider registry.",
+          prompt: "Providers, model configuration and capabilities are shared with Desktop.",
           help: "Up/Down choose · Enter manage · Esc close",
           items,
           filterMode: "substring"
@@ -4418,6 +4415,10 @@ class ZCodeTui {
         if (!selected) return;
         if (selected.value === "__add_provider__") {
           await this.createManagedProvider(snapshot);
+          continue;
+        }
+        if (selected.value === "__default_model__") {
+          await this.showModelProviderSettings();
           continue;
         }
         const provider = providers.find(item => item.providerId === selected.value);
@@ -4436,77 +4437,64 @@ class ZCodeTui {
       return access?.type === "api-key" || access?.type === "zhipu-coding-plan-api-key";
     });
     const choice = await this.showChoice({
-      title: "Add model provider",
-      prompt: "Choose an upstream template or configure a custom endpoint.",
-      help: "Up/Down choose · Enter continue · Esc cancel",
+      title: "Choose provider type",
+      prompt: "Start with a Desktop provider template or a custom API endpoint.",
+      help: "Up/Down choose · Enter open setup panel · Esc cancel",
       items: [
         ...templates.map(template => ({
           value: template.templateId,
           label: template.templateNameMap?.[locale] ?? template.templateNameMap?.["en-US"] ?? template.templateId,
           description: String((template.config.api as Record<string, unknown> | undefined)?.type ?? "Provider template")
         })),
-        { value: "__custom__", label: "Custom endpoint", description: "Enter an API format, base URL and key" }
+        { value: "__custom__", label: "Custom endpoint", description: "Configure API format, endpoint and key" }
       ],
       filterMode: "substring"
     });
     if (!choice) return;
     const template = templates.find(item => item.templateId === choice.value);
+    const templateApi = template?.config.api as Record<string, unknown> | undefined;
     const suggestedName = template?.templateNameMap?.[locale] ?? template?.templateNameMap?.["en-US"] ?? "";
-    const name = (await this.showTextPrompt({
-      title: "Provider name",
-      prompt: "Choose the name shown in model pickers.",
-      initialValue: suggestedName
-    }))?.trim();
-    if (!name) return;
-
-    let apiType: string | undefined;
-    let baseUrl: string | undefined;
-    if (!template) {
-      const format = await this.showChoice({
-        title: "API format",
-        prompt: "Choose the protocol your endpoint implements.",
-        help: "Up/Down choose · Enter continue · Esc cancel",
-        items: providerApiTypes.map(type => ({ value: type, label: type }))
-      });
-      if (!format) return;
-      apiType = format.value;
-      baseUrl = (await this.showTextPrompt({
-        title: "API base URL",
-        prompt: "Enter the API root URL, including its version prefix.",
-        placeholder: "https://api.example.com/v1"
-      }))?.trim();
-      if (!baseUrl) return;
-      const urlError = validateProviderBaseUrl(baseUrl);
-      if (urlError) { this.addNotice(urlError, "warning"); return; }
-    }
-    const apiKey = await this.showTextPrompt({
-      title: "API key",
-      prompt: "The key is stored in the shared provider configuration and hidden in this terminal.",
-      mask: true,
-      help: "Enter save · Esc cancel"
+    const fields: FormField[] = [
+      { id: "providerName", label: "Provider name", kind: "text", description: "Name shown in model and provider settings." },
+      { id: "apiType", label: "API format", kind: "choice", values: providerApiTypes.map(type => ({ value: type, label: type })) },
+      { id: "baseUrl", label: "API endpoint", kind: "text", placeholder: "https://api.example.com/v1" },
+      { id: "apiKey", label: "API key", kind: "secret", placeholder: "Required · hidden in this terminal" }
+    ];
+    const values: FormValues = {
+      providerName: suggestedName,
+      apiType: String(templateApi?.type ?? "openai-chat-completions"),
+      baseUrl: String(templateApi?.baseUrl ?? ""),
+      apiKey: ""
+    };
+    await this.showForm({
+      title: "Add provider",
+      description: template ? `Desktop template · ${template.templateId}` : "Custom provider · save the connection settings together",
+      fields,
+      initialValues: values,
+      actions: [{ id: "save", label: "Add provider", style: "primary" }, { id: "cancel", label: "Cancel" }],
+      help: "↑/↓ Tab move · ←/→ API format · Ctrl+S save · Esc cancel",
+      submit: async draft => {
+        const name = String(draft.providerName ?? "").trim();
+        const apiType = String(draft.apiType ?? "");
+        const baseUrl = String(draft.baseUrl ?? "").trim();
+        const apiKey = String(draft.apiKey ?? "").trim();
+        if (!name) throw Object.assign(new Error("Provider name is required."), { field: "providerName" });
+        if (!apiKey) throw Object.assign(new Error("Enter an API key to add this provider."), { field: "apiKey" });
+        const urlError = validateProviderBaseUrl(baseUrl);
+        if (urlError) throw Object.assign(new Error(urlError), { field: "baseUrl" });
+        await this.options.createProvider!({
+          ...(template ? { templateId: template.templateId } : {}),
+          providerName: name, apiKey, apiType, baseUrl
+        });
+        await this.refreshModelOptions();
+        this.addNotice("Provider added: " + name + ". Add its models from Models and capabilities.", "muted");
+      }
     });
-    if (!apiKey?.trim()) {
-      this.addNotice("Provider was not added because an API key is required.", "muted");
-      return;
-    }
-    try {
-      await this.options.createProvider!({
-        ...(template ? { templateId: template.templateId } : {}),
-        providerName: name,
-        apiKey: apiKey.trim(),
-        ...(apiType && baseUrl ? { apiType, baseUrl } : {})
-      });
-      await this.refreshModelOptions();
-      this.addNotice("Provider added: " + name + ".", "muted");
-    } catch (error) {
-      this.addNotice("Could not add provider: " + (error instanceof Error ? error.message : String(error)), "error");
-    }
   }
 
   private async editManagedProvider(providerId: string): Promise<void> {
     const read = this.options.readProviderConfig;
-    const save = this.options.saveProviderConfig;
-    if (!read || !save) return;
+    if (!read || !this.options.saveProviderConfig) return;
     while (!this.stopped) {
       try {
         const snapshot = await read();
@@ -4515,75 +4503,22 @@ class ZCodeTui {
           this.addNotice("Provider was removed from the shared registry.", "warning");
           return;
         }
-        const template = readManagedProviderTemplates(snapshot).find(item => item.templateId === provider.templateId);
         const live = readEffectiveProviders(snapshot).find(item => item.providerId === providerId);
-        const api = (provider.config.api ?? template?.config.api ?? {}) as Record<string, unknown>;
-        const access = (provider.config.access ?? template?.config.access ?? {}) as Record<string, unknown>;
         const modelIds = live?.models.map(model => model.modelId) ?? readManagedModelIds(snapshot, providerId);
         const choice = await this.showChoice({
           title: providerDisplayName(provider),
-          prompt: providerId + (provider.templateId ? " · " + provider.templateId : " · custom provider"),
-          help: "Up/Down choose · Enter edit · Esc back",
+          prompt: providerId + (provider.templateId ? " · template " + provider.templateId : " · custom API endpoint"),
+          help: "Up/Down choose · Enter open panel · Esc back to providers",
           items: [
-            { value: "api-key", label: "API key", description: providerHasConfiguredKey(provider) ? "API key configured · hidden" : "API key missing" },
-            { value: "endpoint", label: "API endpoint", description: String(api.type ?? providerApiFormat(provider.config)) + " · " + String(api.baseUrl ?? live?.baseUrl ?? "no base URL") },
-            { value: "models", label: "Models", description: modelIds.length + " model(s) · add, enable, disable or remove personal models" },
+            { value: "settings", label: "Provider settings", description: "Name, API format, endpoint, masked API key and availability" },
+            { value: "models", label: "Models and capabilities", description: modelIds.length + " model(s) · add, configure, enable or remove" },
             { value: "default", label: "Set default model", description: "Choose a model for new sessions" },
-            { value: "rename", label: "Display name", description: providerDisplayName(provider) },
-            { value: "enabled", label: provider.enabled === false ? "Enable provider" : "Disable provider", description: "Change provider availability in model pickers" },
             { value: "delete", label: "Delete provider", description: "Remove this personal provider and its model overrides" }
           ]
         });
         if (!choice) return;
-        if (choice.value === "api-key") {
-          const action = await this.showChoice({
-            title: "API key",
-            prompt: (providerHasConfiguredKey(provider) ? "API key configured · hidden" : "API key missing") + ". The saved key is never shown.",
-            help: "Up/Down choose · Enter continue · Esc back",
-            items: [
-              { value: "replace", label: "Replace API key", description: "Enter a new key; it is saved without displaying it" },
-              ...(providerHasConfiguredKey(provider) ? [{ value: "remove", label: "Remove API key", description: "The provider will no longer authenticate requests" }] : [])
-            ]
-          });
-          if (action?.value === "replace") {
-            const key = await this.showTextPrompt({ title: "Replace API key", prompt: "Enter the new API key.", mask: true });
-            if (!key?.trim()) continue;
-            await save({ providerId, config: { access: { type: access.type ?? "api-key", apiKey: key.trim() } } });
-          } else if (action?.value === "remove") {
-            const confirm = await this.showChoice({
-              title: "Remove API key?",
-              prompt: "This changes the shared provider registry. Existing sessions will no longer authenticate with this key.",
-              items: [{ value: "cancel", label: "Keep key" }, { value: "remove", label: "Remove key" }]
-            });
-            if (confirm?.value === "remove") {
-              await save({ providerId, config: { access: { type: access.type ?? "api-key", apiKey: null } } });
-            }
-          }
-          await this.refreshModelOptions();
-          continue;
-        }
-        if (choice.value === "endpoint") {
-          const format = await this.showChoice({
-            title: "API format",
-            prompt: "Choose the protocol implemented by the endpoint.",
-            items: providerApiTypes.map(type => ({ value: type, label: type })),
-            selectedIndex: Math.max(0, providerApiTypes.indexOf((live?.apiType ?? api.type) as typeof providerApiTypes[number]))
-          });
-          if (!format) continue;
-          const url = await this.showTextPrompt({
-            title: "API base URL",
-            prompt: "Enter the API root URL, including its version prefix.",
-            initialValue: String(api.baseUrl ?? live?.baseUrl ?? ""),
-            placeholder: "https://api.example.com/v1"
-          });
-          if (!url?.trim()) continue;
-          const urlError = validateProviderBaseUrl(url);
-          if (urlError) {
-            this.addNotice(urlError, "warning");
-            continue;
-          }
-          await save({ providerId, config: { api: { type: format.value, baseUrl: url.trim() } } });
-          await this.refreshModelOptions();
+        if (choice.value === "settings") {
+          await this.editProviderPanel(provider);
           continue;
         }
         if (choice.value === "models") {
@@ -4612,23 +4547,6 @@ class ZCodeTui {
           }
           continue;
         }
-        if (choice.value === "rename") {
-          const name = await this.showTextPrompt({
-            title: "Provider display name",
-            prompt: "The provider ID stays the same.",
-            initialValue: providerDisplayName(provider)
-          });
-          if (!name?.trim()) continue;
-          await save({ providerId, providerName: name.trim(), config: {} });
-          await this.refreshModelOptions();
-          continue;
-        }
-        if (choice.value === "enabled") {
-          if (provider.enabled !== false && !(await this.protectModelReferences(providerId))) continue;
-          await save({ providerId, enabled: provider.enabled === false, config: {} });
-          await this.refreshModelOptions();
-          continue;
-        }
         if (choice.value === "delete") {
           const confirm = await this.showChoice({
             title: "Delete " + providerDisplayName(provider) + "?",
@@ -4649,6 +4567,71 @@ class ZCodeTui {
     }
   }
 
+  private async editProviderPanel(provider: ReturnType<typeof readManagedProviders>[number]): Promise<void> {
+    const snapshot = await this.options.readProviderConfig?.();
+    const current = readManagedProviders(snapshot).find(item => item.providerId === provider.providerId);
+    if (!current) return;
+    const effective = readEffectiveProviders(snapshot).find(item => item.providerId === provider.providerId);
+    const api = current.config.api as Record<string, unknown> | undefined;
+    const access = current.config.access as Record<string, unknown> | undefined;
+    const keyConfigured = providerHasConfiguredKey(current);
+    const fields: FormField[] = [
+      { id: "providerName", label: "Provider name", kind: "text", description: "Name shown in Desktop and model pickers." },
+      { id: "apiType", label: "API format", kind: "choice", values: providerApiTypes.map(type => ({ value: type, label: type })) },
+      { id: "baseUrl", label: "API endpoint", kind: "text", placeholder: "https://api.example.com/v1" },
+      { id: "apiKey", label: "Replace API key", kind: "secret", placeholder: keyConfigured ? "Key configured · leave blank to keep it" : "No key configured" },
+      ...(keyConfigured ? [{ id: "removeApiKey", label: "Remove configured API key", kind: "toggle" as const }] : []),
+      { id: "enabled", label: "Provider enabled", kind: "toggle", description: "Disabled providers stay visible here but are unavailable for model selection." }
+    ];
+    const initialValues: FormValues = {
+      providerName: providerDisplayName(current),
+      apiType: String(effective?.apiType ?? api?.type ?? providerApiFormat(current.config)),
+      baseUrl: String(effective?.baseUrl ?? api?.baseUrl ?? ""),
+      apiKey: "",
+      removeApiKey: false,
+      enabled: current.enabled !== false
+    };
+    await this.showForm({
+      title: "Provider settings · " + providerDisplayName(current),
+      description: [provider.providerId, provider.templateId ? "Desktop template · " + provider.templateId : "Custom endpoint"].join(" · "),
+      fields,
+      initialValues,
+      actions: [{ id: "save", label: "Save provider", style: "primary" }, { id: "cancel", label: "Cancel" }],
+      help: "↑/↓ Tab move · ←/→ choose · Ctrl+S save · Esc discard",
+      submit: async values => {
+        const name = String(values.providerName ?? "").trim();
+        const apiType = String(values.apiType ?? "");
+        const baseUrl = String(values.baseUrl ?? "").trim();
+        const newKey = String(values.apiKey ?? "").trim();
+        if (!name) throw Object.assign(new Error("Provider name is required."), { field: "providerName" });
+        const urlError = validateProviderBaseUrl(baseUrl);
+        if (urlError) throw Object.assign(new Error(urlError), { field: "baseUrl" });
+        if (newKey && values.removeApiKey === true) throw Object.assign(new Error("Choose replacement or removal for the API key."), { field: "removeApiKey" });
+        const config: Record<string, unknown> = {};
+        if (apiType !== initialValues.apiType) config.api = { type: apiType };
+        if (baseUrl !== initialValues.baseUrl) config.api = { ...(config.api as Record<string, unknown> | undefined), baseUrl };
+        if (newKey) config.access = { type: access?.type ?? "api-key", apiKey: newKey };
+        else if (values.removeApiKey === true && keyConfigured) config.access = { type: access?.type ?? "api-key", apiKey: null };
+        const nextEnabled = values.enabled === true;
+        if (current.enabled !== false && !nextEnabled && !(await this.protectModelReferences(current.providerId))) {
+          throw new Error("Provider is still enabled. Choose a replacement model before disabling it.");
+        }
+        const latest = await this.options.readProviderConfig?.();
+        const originalRevision = asString(isRecord(snapshot) ? snapshot.revision : undefined);
+        const currentRevision = asString(isRecord(latest) ? latest.revision : undefined);
+        const revision = current.enabled !== false && !nextEnabled ? currentRevision : originalRevision;
+        await this.options.saveProviderConfig!({
+          providerId: current.providerId,
+          ...(name !== providerDisplayName(current) ? { providerName: name } : {}),
+          ...(nextEnabled !== (current.enabled !== false) ? { enabled: nextEnabled } : {}),
+          config, revision
+        });
+        await this.refreshModelOptions();
+        this.addNotice("Provider settings saved: " + name + ".", "muted");
+      }
+    });
+  }
+
   private async manageProviderModels(
     provider: ReturnType<typeof readManagedProviders>[number]
   ): Promise<void> {
@@ -4662,7 +4645,7 @@ class ZCodeTui {
       const personalModelIds = Array.isArray(provider.config.personalModelIds)
         ? provider.config.personalModelIds.filter((id): id is string => typeof id === "string") : [];
       const items: ChoiceItem[] = [
-        { value: "__add_model__", label: "Add model ID", description: "Add a model exposed by this endpoint" },
+        { value: "__add_model__", label: "Add model", description: "Open model editor · ID, token limits, modalities, capabilities and reasoning" },
         ...modelIds.map(modelId => ({
           value: modelId,
           label: modelId,
@@ -4679,20 +4662,23 @@ class ZCodeTui {
       });
       if (!selected) return;
       if (selected.value === "__add_model__") {
-        const modelId = await this.showTextPrompt({
-          title: "Add model ID",
-          prompt: "Enter the exact model ID used by this endpoint."
-        });
-        if (!modelId?.trim()) continue;
-        try {
-          await this.options.addProviderModel?.(provider.providerId, modelId.trim());
-          this.addNotice("Model added: " + provider.providerId + "/" + modelId.trim() + ".", "muted");
-          await this.refreshModelOptions();
-          continue;
-        } catch (error) {
-          this.addNotice("Could not add model: " + (error instanceof Error ? error.message : String(error)), "error");
-          continue;
-        }
+        await editProviderModelSettings(undefined, {
+          form: options => this.showForm(options),
+          save: async () => { throw new Error("The model has not been created yet."); },
+          addModel: async (modelId, config, smart) => {
+            if (!this.options.addProviderModel) throw new Error("Adding model IDs is unavailable in this runtime.");
+            const revision = asString(isRecord(current) ? current.revision : undefined);
+            await this.options.addProviderModel(provider.providerId, modelId, config, smart, revision);
+            await this.refreshModelOptions();
+            this.addNotice("Model added and configured: " + provider.providerId + "/" + modelId + ".", "muted");
+          },
+          resolveModel: async modelId => {
+            const model = await this.options.resolveProviderModelConfig?.(provider.providerId, modelId);
+            return readEffectiveProviders({ effectiveProviders: [{ providerId: provider.providerId, models: [model] }] })[0]?.models[0];
+          },
+          stopped: () => this.stopped
+        }, { providerName: providerDisplayName(provider), mode: "add" });
+        continue;
       }
       const modelId = selected.value;
       const personal = personalModelIds.includes(modelId);
@@ -4700,7 +4686,7 @@ class ZCodeTui {
       const model = readEffectiveProviders(snapshot).find(item => item.providerId === provider.providerId)
         ?.models.find(item => item.modelId === modelId);
       const actions: ChoiceItem[] = [
-        ...(this.options.saveProviderModelConfig ? [{ value: "settings", label: "Model settings", description: "Context window, capabilities, output limit, reasoning and smart configuration" }] : []),
+        ...(this.options.saveProviderModelConfig ? [{ value: "settings", label: "Model configuration", description: "Context and output limits, input modalities, native web search, capabilities and reasoning" }] : []),
         ...(this.options.setProviderModelEnabled ? [{
           value: "enabled",
           label: model?.enabled === false ? "Enable model" : "Disable model",
@@ -4727,16 +4713,14 @@ class ZCodeTui {
           const revision = asString(isRecord(snapshot) ? snapshot.revision : undefined);
           if (!revision) throw new Error("Provider configuration revision is unavailable.");
           await editProviderModelSettings(model, {
-            choose: options => this.showChoice(options),
-            prompt: options => this.showTextPrompt(options),
-            save: async (config, smart) => {
-              await this.options.saveProviderModelConfig!({ providerId: provider.providerId, modelId, config, smart, revision });
+            form: options => this.showForm(options),
+            save: async (savedModelId, config, smart) => {
+              await this.options.saveProviderModelConfig!({ providerId: provider.providerId, modelId: savedModelId, config, smart, revision });
               await this.refreshModelOptions();
-              this.addNotice("Model settings saved: " + modelId + ".", "muted");
+              this.addNotice("Model settings saved: " + savedModelId + ".", "muted");
             },
-            notice: message => this.addNotice(message, "warning"),
-            stopped: () => this.stopped
-          });
+              stopped: () => this.stopped
+          }, { providerName: providerDisplayName(provider), modelId, mode: "edit" });
         } else if (action.value === "enabled") {
           if (model?.enabled !== false && !(await this.protectModelReferences(provider.providerId, modelId))) continue;
           await this.options.setProviderModelEnabled?.(provider.providerId, modelId, model?.enabled === false);
@@ -4856,16 +4840,11 @@ class ZCodeTui {
         help: "Up/Down choose · Enter open · Esc close settings",
         items: [
           {
-            value: "model-providers",
+            value: "provider-management",
             label: "Model providers",
             description: savedModelLabel
-              ? this.model === savedModelLabel ? `Saved: ${savedModelLabel}` : `Session: ${this.model} · Saved: ${savedModelLabel}`
-              : `Session: ${this.model} · No saved default`
-          },
-          {
-            value: "provider-management",
-            label: "Manage providers",
-            description: "Add or edit providers, API keys and model IDs"
+              ? `Session: ${this.model} · Default: ${savedModelLabel} · providers, models and capabilities`
+              : `Session: ${this.model} · No saved default · providers, models and capabilities`
           },
           {
             value: "notification-method",
@@ -4908,21 +4887,15 @@ class ZCodeTui {
       });
       if (!setting) return;
 
-      if (setting.value === "model-providers") {
-        selectedSettingIndex = 0;
-        await this.showModelProviderSettings();
-        feedback = "Changes save immediately · Esc closes settings";
-        continue;
-      }
       if (setting.value === "provider-management") {
-        selectedSettingIndex = 1;
+        selectedSettingIndex = 0;
         await this.showProviderManager();
         feedback = "Provider changes are saved to the shared registry · Esc closes settings";
         continue;
       }
 
       if (setting.value === "tui-mode") {
-        selectedSettingIndex = 4;
+        selectedSettingIndex = 3;
         const selected = await this.showChoice({
           title: "Display mode",
           prompt: "Switch between regular and fullscreen TUI.",
@@ -4954,12 +4927,12 @@ class ZCodeTui {
         feedback = this.tuiMode === next
           ? `Display mode: ${next} · applied`
           : "Could not switch display mode";
-        selectedSettingIndex = 4;
+        selectedSettingIndex = 3;
         continue;
       }
 
       if (setting.value === "reasoning-text") {
-        selectedSettingIndex = 5;
+        selectedSettingIndex = 4;
         const selected = await this.showChoice({
           title: "Reasoning text",
           prompt: "Compare the example output, then choose what appears in each turn.",
@@ -5014,7 +4987,7 @@ class ZCodeTui {
       }
 
       if (setting.value === "copy-on-select") {
-        selectedSettingIndex = 6;
+        selectedSettingIndex = 5;
         const selected = await this.showChoice({
           title: "Fullscreen copy on select",
           prompt: "Only applies to fullscreen mode. Releasing a mouse selection copies it to the clipboard.",
@@ -5054,7 +5027,7 @@ class ZCodeTui {
       }
 
       if (setting.value === "tool-call-style") {
-        selectedSettingIndex = 7;
+        selectedSettingIndex = 6;
         const selected = await this.showChoice({
           title: "Tool call display",
           prompt: "Choose how tool calls appear in the conversation.",
@@ -5104,7 +5077,7 @@ class ZCodeTui {
         continue;
       }
 
-      selectedSettingIndex = setting.value === "notification-condition" ? 3 : setting.value === "notification-method" ? 2 : 0;
+      selectedSettingIndex = setting.value === "notification-condition" ? 2 : setting.value === "notification-method" ? 1 : 0;
       let next = stored;
       let changedLabel: string;
       let overridden = false;
@@ -6342,6 +6315,17 @@ class ZCodeTui {
         ...options,
         isTerminalFocused: () => this.terminalFocus !== "unfocused"
       });
+    } finally {
+      this.choiceDepth = Math.max(0, this.choiceDepth - 1);
+      if (this.choiceDepth === 0) this.focusEditor();
+      this.ui.requestRender();
+    }
+  }
+
+  private async showForm(options: Parameters<typeof promptForm>[3]): ReturnType<typeof promptForm> {
+    this.choiceDepth += 1;
+    try {
+      return await promptForm(this.ui, this.choiceHost, this.theme, options);
     } finally {
       this.choiceDepth = Math.max(0, this.choiceDepth - 1);
       if (this.choiceDepth === 0) this.focusEditor();

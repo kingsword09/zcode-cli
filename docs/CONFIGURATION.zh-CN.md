@@ -267,21 +267,28 @@ Provider 文件中的 `config.defaultModelSelection` 决定新会话使用的模
 
 ## 在 TUI 中管理提供商
 
-输入 `/provider`，或打开 **/settings > Manage providers**，可以从上游模板添加提供商，
-也可以填写自定义端点。支持 Anthropic Messages、OpenAI Chat Completions/Responses
-和两种原生 Gemini API。可以替换或移除 API Key、修改地址及名称、启停提供商，以及
-管理模型 ID。输入 Key 时显示掩码，已保存的 Key 不会返回 TUI；账号类提供商继续通过
-`/login` 管理。
+打开 **/settings > Model providers** 管理提供商和模型。选择 **Add provider**，
+从桌面端模板或自定义端点开始，在一张设置面板中填写名称、API 格式、地址和 Key。
+已有提供商也使用同一面板。Key 输入始终脱敏；替换字段留空保留原 Key，移除通过
+独立开关操作。账号类提供商仍通过 `/login` 管理。
 
-进入 **Models > 某个模型 > Model settings**，可编辑上下文窗口、输出上限、图片/视频/PDF
-能力、结构化输出、原生联网搜索、对话中系统消息、推理等级和请求参数映射。智能配置只
-保存个人覆盖；手动配置固定可编辑字段。清空智能配置字段可恢复继承，也可以选择
-**Restore upstream defaults**。模型设置先保存在草稿中，选择 **Save model settings**
-后才写入，Esc 放弃修改。如果桌面端同时修改配置，旧草稿会被拒绝，需要重新打开模型。
+**Models and capabilities > Add model** 会先打开模型编辑面板，填写模型 ID、上下文
+窗口和输出上限后再保存。展开 **Advanced configuration** 可以配置图片、视频、PDF
+输入、结构化输出、原生联网搜索、对话中系统消息，以及推理等级和参数映射。
+联网开关声明该模型端点的原生搜索能力，应按端点实际支持情况选择。
+
+已有模型使用同一编辑面板。智能配置中留空的字段继承桌面端目录，关闭智能配置则
+固定可编辑字段。离开模型 ID 输入框时，会按上游规则加载该模型的默认配置。
+**Restore upstream defaults** 清除可编辑字段的覆盖，同时保留其它配置。
+
+Tab/Shift+Tab 或上下键切换字段，左右键修改选项；选择 **Save** 或按 Ctrl+S 一次保存。
+Esc/Cancel 放弃整份草稿。内容较多时面板内部滚动，校验失败会显示错误并保留输入。
+新增模型的 ID 与能力配置同时提交，不会留下半成品模型；桌面端并发修改配置后，
+旧草稿会被拒绝，避免覆盖新配置。
 
 修改通过原生配置服务写入与桌面端共享的 provider 文件。已禁用或尚未配置 Key 的
 提供商和模型仍可管理。移除或禁用当前/默认模型前，会先要求选择替代模型。
-**Set default model** 同时应用到当前会话并保存为新会话默认值；`/model` 仍只切换当前会话。
+**Default model** 应用到当前会话并保存为新会话默认值；`/model` 仍只切换当前会话。
 
 ## 首次设置
 

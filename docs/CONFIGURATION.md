@@ -311,25 +311,34 @@ model's registry defaults. Explicit reasoning choices remain intact.
 
 ## Manage providers in the TUI
 
-Open `/provider` or **/settings > Manage providers** to add a provider from the
-upstream templates or enter a custom endpoint. Supported protocols include
-Anthropic Messages, OpenAI Chat Completions/Responses and both native Gemini APIs.
-You can replace/remove an API key, edit the endpoint and display name, enable or
-disable a provider, and manage its model IDs. Keys are masked when entered; saved
-keys are never returned to the TUI. Account-based providers remain under `/login`.
+Open **/settings > Model providers** to manage API-key providers and models.
+Choose **Add provider**, select a Desktop template or custom endpoint, and fill
+in the name, API format, endpoint and masked key in one setup panel. Existing
+providers use the same panel. Blank replacement keys preserve stored credentials;
+removal is a separate switch. Account providers remain under `/login`.
 
-Select **Models > a model > Model settings** to edit context/output token limits,
-image/video/PDF capabilities, structured output, native web search, system-message
-support, reasoning levels and request mappings. Smart configuration saves only
-personal overrides; manual configuration fixes the editable fields. Clear a smart
-field to inherit it, or choose **Restore upstream defaults**. Model settings are a
-draft: **Save model settings** commits it, and Esc discards it. A concurrent Desktop
-edit rejects a stale draft; reopen the model to load the latest values.
+**Models and capabilities > Add model** opens a model editor before anything is
+saved. Enter the model ID, then configure the context window and output limit.
+**Advanced configuration** contains image/video/PDF input, structured output,
+native web search, system messages during conversation, and reasoning levels
+and request mappings. The native web-search switch declares the endpoint's
+capability; enable it only for models that implement native search.
 
-Changes use the native provider config service and the same provider file as
-Desktop. Disabled providers/models and providers without keys remain manageable.
-Removing or disabling the saved default/current model first asks for a replacement.
-**Set default model** applies the selection to this session and saves it for new
+The same panel edits existing models. Smart configuration inherits blank fields
+from Desktop's catalog; manual configuration fixes the editable fields. Model IDs
+are resolved against the upstream rules when you leave the ID field. **Restore
+upstream defaults** clears the editable overrides while preserving other settings.
+
+Use Tab/Shift+Tab or arrows to move between fields, Left/Right to change choices,
+and **Save** or Ctrl+S to commit the draft. Esc/Cancel discards the draft. Long
+forms scroll within the panel, and validation errors keep the form open. Adding
+a model saves its membership and settings together. Concurrent Desktop edits
+reject stale drafts instead of overwriting newer configuration.
+
+All changes use the native provider config service and the shared provider file.
+Disabled providers/models and providers without keys remain manageable. Before
+removing or disabling the saved default/current model, choose a replacement.
+**Default model** applies the selection to this session and saves it for new
 sessions; `/model` remains a session-only switch.
 
 ## First-run setup

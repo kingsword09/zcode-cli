@@ -6,7 +6,7 @@ process.env.ZCODE_TUI_MODE = process.env.PROVIDER_TEST_DISPLAY ?? "regular";
 
 let apiKey = "old-key-hidden";
 let providerName = "Fixture provider";
-let override: Record<string, unknown> = {};
+let override: Record<string, unknown> = { properties: { inputFormat: { supportsAudio: true } }, optionSpecs: { maxOutputTokens: { map: "{}" } } };
 let smart = true;
 const inheritedConfig = {
   enabled: true,
@@ -52,8 +52,9 @@ const options: TuiOptions = {
     record({ kind: "provider-model-saved", ...input });
     return {};
   },
+  resolveProviderModelConfig: async (_providerId, modelId) => ({ modelId, config: inheritedConfig, inheritedConfig }),
   createProvider: async input => {
-    record({ kind: "provider-created", providerName: input.providerName, apiKey: input.apiKey });
+    record({ kind: "provider-created", ...input });
     return {};
   },
   saveProviderConfig: async input => {
@@ -67,8 +68,8 @@ const options: TuiOptions = {
     record({ kind: "provider-deleted", providerId });
     return {};
   },
-  addProviderModel: async (providerId, modelId) => {
-    record({ kind: "provider-model-added", providerId, modelId });
+  addProviderModel: async (providerId, modelId, config, smart, revision) => {
+    record({ kind: "provider-model-added", providerId, modelId, config, smart, revision });
     return {};
   },
   deleteProviderModel: async (providerId, modelId) => {
