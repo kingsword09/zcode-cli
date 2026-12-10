@@ -16,6 +16,33 @@ const catalog = (providerId: string, modelId: string, modelIdsKey = "personalMod
 });
 
 describe("explicit startup model validation", () => {
+  test("accepts inherited Google template models and personal additions but rejects absent models", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "zcode-google-template-"));
+    try {
+      const personalPath = join(directory, "personal.json"), builtinPath = join(directory, "builtin.json");
+      const personal = catalog("my-google", "custom-gemini");
+      const builtin = catalog("builtin", "builtin-model");
+      await writeFile(personalPath, JSON.stringify({ ...personal, config: { ...personal.config,
+        providerConfigRules: { providerRules: [{ ...personal.config.providerConfigRules.providerRules[0], templateId: "google" }] }
+      } }));
+      await writeFile(builtinPath, JSON.stringify({ ...builtin, config: { ...builtin.config,
+        providerConfigRules: { ...builtin.config.providerConfigRules, templateRules: [{
+          templateId: "google", config: { builtinModelIds: ["gemini-4-argon", "gemini-4-neon"] }
+        }] }
+      } }));
+      const env = { ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalPath, ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinPath };
+      expect(await invalidConfiguredPromptModel("my-google/gemini-4-argon", env)).toBeUndefined();
+      expect(await invalidConfiguredPromptModel("my-google/custom-gemini", env)).toBeUndefined();
+      expect(await invalidConfiguredPromptModel("my-google/missing-model", env)).toContain("Unknown model: my-google/missing-model");
+      await writeFile(personalPath, JSON.stringify({ schemaVersion: 1, config: {
+        providerConfigRules: { providerRules: [{ providerId: "future", templateId: "future-template", config: {} }] }
+      } }));
+      expect(await invalidConfiguredPromptModel("future/future-model", env)).toBeUndefined();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test("rejects a model absent from a known provider before runtime launch", async () => {
     const directory = await mkdtemp(join(tmpdir(), "zcode-model-validation-"));
     const personalPath = join(directory, "personal.json");

@@ -52,6 +52,36 @@
             },
             "visibility": "hidden"
           }
+        },
+        {
+          "providerId": "google",
+          "templateId": "google",
+          "providerName": "Google Gemini",
+          "enabled": false,
+          "config": {
+            "group": "standard-personal",
+            "access": {
+              "type": "api-key",
+              "apiKey": ""
+            }
+          }
+        },
+        {
+          "providerId": "gemini-generate-content",
+          "templateId": "google",
+          "providerName": "Gemini generateContent",
+          "enabled": false,
+          "config": {
+            "group": "standard-personal",
+            "access": {
+              "type": "api-key",
+              "apiKey": ""
+            },
+            "api": {
+              "type": "google-generative-ai",
+              "baseUrl": "https://generativelanguage.googleapis.com/v1beta"
+            }
+          }
         }
       ]
     },
@@ -138,7 +168,9 @@
     },
     "providerOrder": [
       "custom",
-      "coding-plan-example"
+      "coding-plan-example",
+      "google",
+      "gemini-generate-content"
     ],
     "defaultModelSelection": {
       "providerId": "custom",

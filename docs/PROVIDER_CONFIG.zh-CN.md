@@ -43,6 +43,8 @@ env -u ZCODE_BUILTIN_PROVIDER_CONFIG_FILE zcode plugins marketplace update <mark
 
 另一个已禁用的 provider `coding-plan-example` 用于演示模板继承、Coding Plan API Key
 类型和内置图标。它不是账号登录示例。
+已禁用的 `google`、`gemini-generate-content` provider 展示两种 Gemini 原生协议，
+使用方法见 [Google Gemini](#google-gemini)。
 
 配置实际 provider 时：
 
@@ -114,12 +116,80 @@ env -u ZCODE_BUILTIN_PROVIDER_CONFIG_FILE zcode plugins marketplace update <mark
 
 | `config.api` 下的字段 | 类型／可选值 | 含义 |
 | --- | --- | --- |
-| `type` | `"anthropic-messages"`、`"openai-chat-completions"`、`"openai-responses"` | 接口使用的协议 |
+| `type` | `"anthropic-messages"`、`"openai-chat-completions"`、`"openai-responses"`、`"google-interactions"`、`"google-generative-ai"` | 接口使用的协议 |
 | `baseUrl` | 可选字符串或 `null` | API 根地址；最终生效的配置必须是有效 URL |
 | `headers` | 可选的字符串值对象或 `null` | 附加 HTTP 请求头，例如 `{"X-Client-Name":"zcode-cli"}` |
 
 这些字段可以继承自模板。独立自定义 provider 最终需要有效的 API 类型、地址和鉴权。
 `headers` 是请求头名称到字符串值的映射，不用于填写模型请求体参数。
+
+## Google Gemini
+
+Runtime 4.2.0 已包含 Google 原生 Interactions 和 generateContent API。
+使用 `templateId: "google"` 即可继承官方地址、模型列表、能力和参数映射。
+API Key 可从 [Google AI Studio](https://aistudio.google.com/apikey) 获取。
+新建个人配置文件时，可使用：
+
+```json
+{
+  "schemaVersion": 1,
+  "config": {
+    "providerConfigRules": {
+      "providerRules": [{
+        "providerId": "google",
+        "templateId": "google",
+        "providerName": "Google Gemini",
+        "config": {
+          "group": "standard-personal",
+          "access": { "type": "api-key", "apiKey": "YOUR_GOOGLE_API_KEY" }
+        }
+      }]
+    },
+    "modelConfigRules": {
+      "providerModelRules": [],
+      "manualProviderModelRules": []
+    },
+    "defaultModelSelection": { "providerId": "google", "modelId": "gemini-4-argon" }
+  }
+}
+```
+
+已有文件应合并 provider 条目，保留其他规则和默认选择。macOS/Linux 上将文件权限
+设为 600，保存后通过 `/model` 选择，或运行：
+
+```sh
+zcode -p '只回复：ok' --model google/gemini-4-argon --effort low
+```
+
+模板中的模型不必重复写入 `personalModelIds`，也不必手动复制能力。CLI 对显式
+`--model` 同样识别继承的模型 ID。包内 Google 模板包含 Carbon、Neon、Hydrogen、Argon；
+当前 active 目录的可用模型以 `/model` 为准。
+
+| 模板／API 类型 | API 根地址 | 请求路径 |
+| --- | --- | --- |
+| `google`／`google-interactions` | `https://generativelanguage.googleapis.com/v1beta` | `/interactions` |
+| `google`，覆盖 `api.type: "google-generative-ai"` | `https://generativelanguage.googleapis.com/v1beta` | `/models/{modelId}:streamGenerateContent?alt=sse` |
+| `opencode-go-google`／`google-generative-ai` | `https://opencode.ai/inference/go/google/v1beta` | `/models/{modelId}:streamGenerateContent?alt=sse` |
+| `opencode-zen-google`／`google-generative-ai` | `https://opencode.ai/inference/google/v1beta` | `/models/{modelId}:streamGenerateContent?alt=sse` |
+
+使用 generateContent 或兼容网关时，在 Google 条目中覆盖 `config.api.type` 和
+`config.api.baseUrl`。地址填写含版本前缀的 API 根路径，由 runtime 追加请求路径。
+OpenCode 模板使用 OpenCode Key 和自己的模型列表。无模板的自定义 provider 也可
+指定上述任一 Google API 类型，并在 `personalModelIds` 列出模型。
+
+两种协议均使用 `x-goog-api-key`。runtime 会在工具调用及保存、恢复会话时保留 Google
+思考签名；Interactions 发送完整历史，固定 `store: false`，不传 `previous_interaction_id`。
+Gemini 4 Argon/Carbon 支持 `low`、`medium`、`high`，Neon/Hydrogen 还支持 `xhigh`。
+用 `/effort list` 查看当前模型档位；Gemini 4 不支持 `disabled`。保留目录中的参数映射，
+两种协议使用不同字段：
+
+| 选项 | generateContent | Interactions |
+| --- | --- | --- |
+| 思考档位 | `generationConfig.thinkingConfig.thinkingLevel` | `generation_config.thinking_level` |
+| 输出上限 | `generationConfig.maxOutputTokens` | `generation_config.max_output_tokens` |
+
+此 runtime 的 Gemini 接入不包含 Vertex AI 鉴权、Google 原生搜索、Interactions
+服务端 Agent 或后台执行功能。
 
 ## 模型字段：智能配置
 

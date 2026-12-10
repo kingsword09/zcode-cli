@@ -14,7 +14,7 @@ function record(value: unknown): JsonRecord | undefined {
     : undefined;
 }
 
-function modelIds(config: JsonRecord): Map<string, Set<string>> | undefined {
+function modelIds(config: JsonRecord, templates: Map<string, JsonRecord>): Map<string, Set<string>> | undefined {
   if (config.schemaVersion !== 1) return undefined;
   const root = record(config.config);
   const providerConfigRules = record(root?.providerConfigRules);
@@ -27,7 +27,15 @@ function modelIds(config: JsonRecord): Map<string, Set<string>> | undefined {
     const providerId = typeof provider?.providerId === "string" ? provider.providerId : undefined;
     const providerConfig = record(provider?.config);
     if (!providerId || !providerConfig) continue;
+    const templateId = typeof provider?.templateId === "string" ? provider.templateId : undefined;
+    const template = templateId ? templates.get(templateId) : undefined;
+    // An unavailable template makes local absence inconclusive; let the runtime
+    // report the template/configuration problem instead of rejecting its models.
+    if (templateId && !template) return undefined;
     const ids = new Set<string>();
+    if (Array.isArray(template?.builtinModelIds)) {
+      for (const id of template.builtinModelIds) if (typeof id === "string") ids.add(id);
+    }
     if (Array.isArray(providerConfig.personalModelIds)) {
       for (const id of providerConfig.personalModelIds) if (typeof id === "string") ids.add(id);
     }
@@ -50,12 +58,14 @@ function modelIds(config: JsonRecord): Map<string, Set<string>> | undefined {
   return result;
 }
 
-async function readCatalog(path: string, missingIsEmpty = false): Promise<Map<string, Set<string>> | undefined> {
+async function readCatalog(path: string, missingIsEmpty = false): Promise<JsonRecord | undefined> {
   try {
     const config = record(JSON.parse(await readFile(path, "utf8")));
-    return config ? modelIds(config) : undefined;
+    return config?.schemaVersion === 1 ? config : undefined;
   } catch (error) {
-    if (missingIsEmpty && (error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
+    if (missingIsEmpty && (error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { schemaVersion: 1, config: { providerConfigRules: { providerRules: [] } } };
+    }
     return undefined;
   }
 }
@@ -75,13 +85,13 @@ export async function invalidConfiguredPromptModel(
   const providerId = model.slice(0, separator);
   if (providerId.startsWith("account:")) return undefined;
 
-  let personal: Map<string, Set<string>> | undefined;
-  let builtin: Map<string, Set<string>> | undefined;
+  let personalCatalog: JsonRecord | undefined;
+  let builtinCatalog: JsonRecord | undefined;
   try {
     const builtinOverride = env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE?.trim();
     const builtinPath = builtinOverride
       || join(sharedDataBaseDir(env), ".zcode", "v2", "runtime", "provider", "bundled", "zcode-builtin.json");
-    [personal, builtin] = await Promise.all([
+    [personalCatalog, builtinCatalog] = await Promise.all([
       readCatalog(providerConfigPath(env), true),
       readCatalog(builtinPath).then(async (catalog) =>
         catalog ?? (builtinOverride ? undefined : await readCatalog(bundledBuiltinPath))
@@ -90,6 +100,14 @@ export async function invalidConfiguredPromptModel(
   } catch {
     return undefined;
   }
+  if (!personalCatalog || !builtinCatalog) return undefined;
+  const rules = record(record(builtinCatalog.config)?.providerConfigRules)?.templateRules;
+  const templates = new Map<string, JsonRecord>();
+  if (Array.isArray(rules)) for (const value of rules) {
+    const template = record(value), config = record(template?.config);
+    if (typeof template?.templateId === "string" && config) templates.set(template.templateId, config);
+  }
+  const personal = modelIds(personalCatalog, templates), builtin = modelIds(builtinCatalog, templates);
   if (!personal || !builtin) return undefined;
 
   const modelId = model.slice(separator + 1);

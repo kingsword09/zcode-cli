@@ -70,6 +70,7 @@ Counts describe this reset, not an assertion that future suites must have a fixe
 | `session-model-recovery.test.ts` | An invalid saved model sends a request, cannot be repaired and persisted, or falls back from an unavailable explicit model. |
 | `guarded-permission-tui.test.ts` | A destructive command executes before single-use approval. |
 | `custom-command-shell.test.ts` | Custom command shell blocks execute during expansion instead of reaching the model's permission-controlled Bash path. |
+| `google-provider.test.ts` | Template-based Gemini models are rejected at startup, native Google auth/options are lost, tool signatures disappear after resume, or Interactions stores server-side history. |
 | `workspace-paths.test.ts` | The actual runtime cannot find nested workspace files. |
 
 ### Real Node persistence: `test:node`

@@ -595,6 +595,10 @@ and the [provider configuration reference](./docs/PROVIDER_CONFIG.md) for multim
 capabilities, native search, token limits, reasoning maps and automatic upstream
 updates. The enabled example model inherits the catalog; disabled reference
 models demonstrate explicit overrides and manual configuration.
+Google Gemini supports both native Interactions and generateContent APIs in
+runtime 4.2.0. See [Google Gemini configuration](./docs/PROVIDER_CONFIG.md#google-gemini)
+for the official Google and OpenCode templates, API keys and reasoning levels
+([中文](./docs/PROVIDER_CONFIG.zh-CN.md#google-gemini)).
 中文文档：[配置说明](./docs/CONFIGURATION.zh-CN.md) ·
 [Provider 配置字段参考](./docs/PROVIDER_CONFIG.zh-CN.md)。
 The project follows the current upstream runtime and configuration schema.
