@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,8 +158,81 @@ describe("launcher/runtime integration", () => {
       });
       expect(result.code).toBe(1);
       expect(result.stderr).toContain("Session not found: sess_missing_target");
+      expect(result.stderr).toContain("zcode logs --tail");
       expect(result.stderr).not.toContain("ProviderBusinessError");
     } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
+  test("zcode logs lists diagnostic paths and tails stderr and runtime event files without launching the runtime", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "zcode-launcher-logs-"));
+    const stderrPath = join(directory, "tui-runtime.log");
+    const runtimeDirectory = join(directory, "runtime-events");
+    const runtimePath = join(runtimeDirectory, "zcode-test.jsonl");
+    await mkdir(runtimeDirectory, { recursive: true });
+    await writeFile(stderrPath, "stderr older\nstderr newest\n");
+    await writeFile(runtimePath, '{"event":"model.request.started"}\n{"event":"model.request.failed"}\n');
+    try {
+      const result = await run(["logs", "--tail", "1"], "", {
+        HOME: directory,
+        USERPROFILE: directory,
+        ZCODE_TUI_RUNTIME_LOG: stderrPath,
+        ZCODE_LOG_DIR: runtimeDirectory,
+        ZCODE_NODE: join(directory, "runtime-must-not-launch")
+      });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain(stderrPath);
+      expect(result.stdout).toContain(runtimePath);
+      expect(result.stdout).toContain("stderr newest");
+      expect(result.stdout).toContain("model.request.failed");
+      expect(result.stdout).not.toContain("stderr older");
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
+  test("zcode logs warns when the captured TUI stderr has reached its size limit", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "zcode-launcher-logs-capped-"));
+    const stderrPath = join(directory, "tui-runtime.log");
+    const runtimeDirectory = join(directory, "runtime-events");
+    await mkdir(runtimeDirectory, { recursive: true });
+    const file = await open(stderrPath, "w");
+    try { await file.truncate(2 * 1024 * 1024); }
+    finally { await file.close(); }
+    try {
+      const result = await run(["logs"], "", {
+        HOME: directory,
+        USERPROFILE: directory,
+        ZCODE_TUI_RUNTIME_LOG: stderrPath,
+        ZCODE_LOG_DIR: runtimeDirectory
+      });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("reached the 2 MiB limit");
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
+  test("zcode logs explains when a large file tail is limited to the latest 128 KiB", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "zcode-launcher-logs-tail-limit-"));
+    const stderrPath = join(directory, "tui-runtime.log");
+    const runtimeDirectory = join(directory, "runtime-events");
+    await mkdir(runtimeDirectory, { recursive: true });
+    await writeFile(stderrPath, `${"older diagnostic line\n".repeat(10_000)}latest diagnostic line\n`);
+    try {
+      const result = await run(["logs", "--tail", "1"], "", {
+        HOME: directory,
+        USERPROFILE: directory,
+        ZCODE_TUI_RUNTIME_LOG: stderrPath,
+        ZCODE_LOG_DIR: runtimeDirectory
+      });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("last 1 lines from the last 128 KiB");
+      expect(result.stdout).toContain("latest diagnostic line");
+      expect(result.stdout).not.toContain("older diagnostic line");
+      expect(result.stdout).not.toContain("Run `zcode logs --tail`");
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
+  test("zcode logs rejects invalid tail sizes", async () => {
+    const result = await run(["logs", "--tail", "1001"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("1 to 1000");
   });
 
   test("shows an actionable error when an interactive model does not exist", async () => {

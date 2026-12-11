@@ -612,6 +612,26 @@ diagnostics in an isolated environment:
 ZCODE_TUI_RUNTIME_LOG=/tmp/zcode-tui-runtime.log zcode
 ```
 
+After an unexpected exit, run `zcode logs` to list the stderr and runtime event
+logs, or `zcode logs --tail` to print up to 100 recent lines from each file. Use
+`zcode logs --tail 250` to show more. Each file's tail reads at most 128 KiB,
+which is enough for the requested lines in most cases; the command marks when
+that byte limit shortens the output. Runtime events default to
+`~/.zcode/cli/log/`; set `ZCODE_LOG_DIR` to place them elsewhere. The stderr
+capture is limited to 2 MiB per log file. When it reaches that limit, `zcode
+logs` marks it as capped and the newest stderr may be missing; the previous
+file is listed as `tui-runtime.log.1`.
+
+For a systemd-scoped TUI, pass both locations to the service so they remain
+available after its terminal session ends:
+
+```bash
+systemd-run --scope \
+  --setenv="ZCODE_LOG_DIR=$HOME/.zcode/issue-320/runtime-log" \
+  --setenv="ZCODE_TUI_RUNTIME_LOG=$HOME/.zcode/issue-320/tui-runtime.log" \
+  zcode
+```
+
 ## TUI display mode
 
 The interactive TUI uses regular scrollback output by default. Set

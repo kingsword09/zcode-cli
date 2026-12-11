@@ -506,6 +506,22 @@ TUI 结束后会输出退出状态和日志路径。日志限制为 2 MB，下�
 ZCODE_TUI_RUNTIME_LOG=/tmp/zcode-tui-runtime.log zcode
 ```
 
+TUI 意外退出后，运行 `zcode logs` 查看 stderr 与 runtime 事件日志路径，或运行
+`zcode logs --tail` 输出每个文件最近最多 100 行；`zcode logs --tail 250` 可查看更多内容。
+每个文件最多读取末尾 128 KiB；若字节上限导致输出行数不足，命令会明确标出。
+Runtime 事件默认写入 `~/.zcode/cli/log/`，可用 `ZCODE_LOG_DIR` 指定其它目录。
+stderr 日志每个文件最多 2 MiB；`zcode logs` 会提示日志已满、尾部内容可能缺失，
+并列出上一份 `tui-runtime.log.1`。
+
+使用 systemd scope 启动时，可把日志目录固定传给服务，避免会话结束后找不到日志：
+
+```bash
+systemd-run --scope \
+  --setenv="ZCODE_LOG_DIR=$HOME/.zcode/diagnostics/runtime" \
+  --setenv="ZCODE_TUI_RUNTIME_LOG=$HOME/.zcode/diagnostics/tui-runtime.log" \
+  zcode
+```
+
 ## TUI 显示模式
 
 默认使用普通终端回滚模式。将 `ui.tuiMode` 设为 `"fullscreen"` 可使用替代屏幕、

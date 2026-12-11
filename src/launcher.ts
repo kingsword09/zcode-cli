@@ -3,10 +3,14 @@ import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readdirSync,
   renameSync,
+  readSync,
   statSync,
   unlinkSync
 } from "node:fs";
@@ -50,6 +54,8 @@ const defaultZCodeBaseUrl = "https://zcode.z.ai";
 const defaultModelRetryMaxRetries = "5";
 const defaultBrowserUseArgument = "--browser-use=headless";
 const tuiRuntimeLogLimitBytes = 2 * 1024 * 1024;
+const diagnosticLogTailLimitBytes = 128 * 1024;
+const defaultDiagnosticLogTailLines = 100;
 const versionArguments = new Set(["version", "--version", "-v"]);
 const runtimeVariadicOptions = new Set(["--disallowedTools", "--disallowed-tools"]);
 const cancellablePluginMethods = new Set<string>([
@@ -90,6 +96,149 @@ function readJsonVersion(path: string, key: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export interface DiagnosticLogFile {
+  kind: "TUI stderr" | "TUI stderr (previous)" | "Runtime events";
+  path: string;
+  exists: boolean;
+  sizeBytes?: number;
+  modifiedAt?: Date;
+}
+
+export function diagnosticLogFiles(
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir()
+): DiagnosticLogFile[] {
+  const stderrPath = env.ZCODE_TUI_RUNTIME_LOG?.trim() || join(home, ".zcode", "cli", "tui-runtime.log");
+  const runtimeLogDirectory = env.ZCODE_LOG_DIR?.trim() || join(home, ".zcode", "cli", "log");
+  const files: DiagnosticLogFile[] = [];
+  const addFile = (kind: DiagnosticLogFile["kind"], path: string) => {
+    try {
+      const metadata = statSync(path);
+      if (!metadata.isFile()) return;
+      files.push({ kind, path, exists: true, sizeBytes: metadata.size, modifiedAt: metadata.mtime });
+    } catch {
+      files.push({ kind, path, exists: false });
+    }
+  };
+  addFile("TUI stderr", stderrPath);
+  addFile("TUI stderr (previous)", `${stderrPath}.1`);
+  let runtimeFiles: string[] = [];
+  try {
+    runtimeFiles = readdirSync(runtimeLogDirectory)
+      .filter(name => /^zcode-.*\.jsonl$/u.test(name))
+      .map(name => join(runtimeLogDirectory, name))
+      .sort((left, right) => {
+        const leftTime = statSync(left).mtimeMs, rightTime = statSync(right).mtimeMs;
+        return rightTime - leftTime;
+      });
+  } catch {}
+  if (runtimeFiles.length === 0) files.push({ kind: "Runtime events", path: runtimeLogDirectory, exists: false });
+  else for (const path of runtimeFiles.slice(0, 3)) addFile("Runtime events", path);
+  return files;
+}
+
+function readLogTail(
+  path: string,
+  lines: number,
+  maxBytes = diagnosticLogTailLimitBytes
+): { text: string; truncated: boolean } {
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(path, "r");
+    const size = statSync(path).size;
+    const byteLength = Math.min(size, maxBytes);
+    const buffer = Buffer.allocUnsafe(byteLength);
+    const bytesRead = readSync(descriptor, buffer, 0, byteLength, Math.max(0, size - byteLength));
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(buffer.subarray(0, bytesRead));
+    const complete = text.split(/\r?\n/u);
+    if (size > byteLength && complete.length > 0) complete.shift();
+    while (complete.length > 0 && complete.at(-1) === "") complete.pop();
+    return { text: complete.slice(-lines).join("\n"), truncated: size > byteLength };
+  } catch (error) {
+    return {
+      text: `Unable to read log: ${error instanceof Error ? error.message : String(error)}`,
+      truncated: false
+    };
+  } finally {
+    if (descriptor !== undefined) {
+      try { closeSync(descriptor); } catch {}
+    }
+  }
+}
+
+export function runLogsCommand(
+  args: string[],
+  options: { env?: NodeJS.ProcessEnv; home?: string; stdout?: NodeJS.WriteStream; stderr?: NodeJS.WriteStream } = {}
+): number {
+  const env = options.env ?? process.env;
+  const stdout = options.stdout ?? process.stdout;
+  const stderr = options.stderr ?? process.stderr;
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    stdout.write("Usage: zcode logs [--tail [lines]]\n\nList diagnostic log locations; --tail prints up to 100 recent lines per file by default.\n");
+    return 0;
+  }
+  let showTail = false;
+  let tailLines = defaultDiagnosticLogTailLines;
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]!;
+    if (argument === "--tail") {
+      if (showTail) {
+        stderr.write("Usage: zcode logs [--tail [lines]]\n");
+        return 2;
+      }
+      showTail = true;
+      const positional = args[index + 1];
+      const value = positional && !positional.startsWith("-") ? positional : undefined;
+      if (value !== undefined) {
+        index += 1;
+        tailLines = Number(value);
+      }
+    } else if (argument.startsWith("--tail=")) {
+      if (showTail) {
+        stderr.write("Usage: zcode logs [--tail [lines]]\n");
+        return 2;
+      }
+      showTail = true;
+      tailLines = Number(argument.slice("--tail=".length));
+    } else {
+      stderr.write("Usage: zcode logs [--tail [lines]]\n");
+      return 2;
+    }
+  }
+  if (showTail) {
+    const value = tailLines;
+    if (value !== undefined) {
+      tailLines = Number(value);
+      if (!Number.isInteger(tailLines) || tailLines < 1 || tailLines > 1000) {
+        stderr.write("The line count must be an integer from 1 to 1000.\n");
+        return 2;
+      }
+    }
+  }
+
+  const files = diagnosticLogFiles(env, options.home ?? homedir());
+  stdout.write("ZCode diagnostic logs\n");
+  for (const file of files) {
+    if (!file.exists) {
+      stdout.write(`- ${file.kind}: not found (${file.path})\n`);
+      continue;
+    }
+    const size = file.sizeBytes ?? 0;
+    const cap = file.kind.startsWith("TUI stderr") && size >= tuiRuntimeLogLimitBytes
+      ? " · reached the 2 MiB limit; newer stderr may be missing"
+      : "";
+    const modified = file.modifiedAt ? ` · updated ${file.modifiedAt.toISOString()}` : "";
+    stdout.write(`- ${file.kind}: ${file.path} (${size} bytes${modified}${cap})\n`);
+    if (showTail) {
+      const tail = readLogTail(file.path, tailLines);
+      const limit = tail.truncated ? ` from the last ${Math.round(diagnosticLogTailLimitBytes / 1024)} KiB` : "";
+      if (tail.text) stdout.write(`  --- last ${tailLines} lines${limit} ---\n${tail.text}\n`);
+    }
+  }
+  if (!showTail) stdout.write("Run `zcode logs --tail` to print up to 100 recent lines per file.\n");
+  return 0;
 }
 
 export function readRuntimeCliOptionTypes(
@@ -417,7 +566,7 @@ function tuiRuntimeFailureMessage(code: number, state: TuiRuntimeDiagnosticState
     ? ` Diagnostics: ${state.path}`
     : " Runtime diagnostics could not be written.";
   const message = state.sessionError ?? state.startupError ?? `ZCode runtime exited with status ${code}`;
-  return `Error: ${message}.${diagnostic}\n`;
+  return `Error: ${message}.${diagnostic} Run \`zcode logs --tail\` for recent diagnostics.\n`;
 }
 
 async function runRuntime(
@@ -469,6 +618,8 @@ async function runRuntime(
 }
 
 export async function main(args: string[]): Promise<number> {
+  if (args[0] === "logs") return runLogsCommand(args.slice(1));
+
   if (!existsSync(runtimePath)) {
     console.error(
       "ZCode runtime is missing. Reinstall the package or run `bun run sync:local` in the source checkout."
