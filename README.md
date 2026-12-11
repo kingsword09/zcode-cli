@@ -38,6 +38,9 @@ and default model selection use the same native `~/.zcode/v2/provider_config.jso
 file as ZCode Desktop.
 Reopen it anytime with `/setup`; press Esc to skip.
 
+If the TUI exits unexpectedly, run `zcode logs --tail` to inspect the captured
+runtime stderr and recent runtime events.
+
 ## Host integration
 
 `zcode-app-cli` is designed to run as a normal child process of a terminal host
