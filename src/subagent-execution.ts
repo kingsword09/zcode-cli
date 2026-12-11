@@ -72,7 +72,12 @@ export async function withSubagentExecution<T>(task: Execution, resume: boolean,
   try {
     // EXCLUSIVE locking mode retains the OS lock across COMMIT. The marker is
     // durable before the model starts and a killed process drops its lock.
-    db.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE");
+    // Acquire SQLite's write reservation before reading metadata. An EXCLUSIVE
+    // deferred transaction can let two cold contenders take shared read locks,
+    // then both fail when upgrading to write locks (especially with macOS
+    // SQLite). IMMEDIATE serializes contenders at entry so exactly one owner
+    // can validate and publish the execution generation.
+    db.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN IMMEDIATE");
     if (resume) {
       const metadata = readSubagentRun(task.outputFile, task.childSessionId, task.agentId);
       const generation = previousExecution(db);
