@@ -30,9 +30,15 @@ export function patchSubagentPromiseTracking(port: string): string {
     (_match, start, add, work) => `${start}${helper}.trackSubagentExecution(${work}),${add}`);
 }
 
+export function patchSubagentCleanupTracking(port: string): string {
+  return replaceOnce(port, /([\w$]+\.registerCleanup=)([\w$]+=>void [\w$]+\([\w$]+,![01],[\w$]+\.agentId\))/u,
+    (_match, assignment, callback) => `${assignment}${helper}.bindSubagentExecution(${callback})`);
+}
+
 export function patchSubagentExecution(runtime: string): string {
   if (runtime.includes(".withSubagentExecution(")) {
     if (runtime.split(".withSubagentExecution(").length !== 4 || !runtime.includes(".trackSubagentExecution(")
+      || !runtime.includes(".bindSubagentExecution(")
       || !runtime.includes("!==$zHistory&&") || !runtime.includes(".subagentExecutionState(")) {
       throw new Error("Incomplete subagent execution patch. Sync from the original runtime.");
     }
@@ -40,6 +46,7 @@ export function patchSubagentExecution(runtime: string): string {
   }
   runtime = patchFunction(runtime, "createExploreSubagentPort", port => {
     port = patchSubagentPromiseTracking(port);
+    port = patchSubagentCleanupTracking(port);
     for (const [name, next] of [["run", "start"], ["start", "getTask"]]) {
       const begin = port.indexOf(`,async ${name}(`);
       const end = port.indexOf(`,async ${next}(`, begin + 1);

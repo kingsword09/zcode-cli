@@ -10,7 +10,7 @@ export { readTuiRuntimeProjection, sendTuiBackgroundTaskMessage, stopTuiBackgrou
 export { createManagedWorktree, listManagedWorktrees, restartTuiAtDirectory } from "./runtime-worktrees.ts";
 export { createTuiWorkflowManagement, startTuiSavedWorkflow } from "./runtime-workflow-bridge.ts";
 export { restoreTuiBackgroundTasks, historicalTaskOutput } from "./runtime-background-restore.ts";
-export { subagentExecutionState, trackSubagentExecution, withSubagentExecution } from "./subagent-execution.ts";
+export { bindSubagentExecution, subagentExecutionState, trackSubagentExecution, withSubagentExecution } from "./subagent-execution.ts";
 export { withRecursiveWorkspacePathSuggestions } from "./runtime-workspace-paths.ts";
 export { installSqliteWriteRecovery, pruneSqliteUsage, sqliteRecoveryStats } from "./runtime-sqlite-recovery.ts";
 export { appServerRegistryOptions } from "./app-server-auth.ts";

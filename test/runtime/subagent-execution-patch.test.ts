@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parse } from "acorn";
-import { patchSubagentPromiseTracking } from "../../scripts/runtime-subagent-execution.ts";
+import { patchSubagentCleanupTracking, patchSubagentExecution, patchSubagentPromiseTracking } from "../../scripts/runtime-subagent-execution.ts";
 
 test("subagent execution tracking supports the expression-bodied runtime port", () => {
   const patched = patchSubagentPromiseTracking(
@@ -18,4 +19,42 @@ test("subagent execution tracking supports the block-bodied runtime port", () =>
 
   expect(patched).toContain(".trackSubagentExecution(work),pending.add(work)");
   expect(() => parse(`function fixture(){${patched}}`, { ecmaVersion: "latest" })).not.toThrow();
+});
+
+test("native cleanup callbacks retain their original execution context", () => {
+  const patched = patchSubagentCleanupTracking(
+    "(options.registerCleanup=work=>void track(work,!1,options.agentId),runner(options));"
+  );
+  let context = "original";
+  let cleanup: ((work: Promise<void>) => void) | undefined;
+  const events: unknown[] = [];
+  const options: { agentId: string; registerCleanup?: (work: Promise<void>) => void } = { agentId: "child" };
+  const bridge = { bindSubagentExecution(callback: (work: Promise<void>) => void) {
+    const owner = context;
+    return (work: Promise<void>) => {
+      const previous = context;
+      context = owner;
+      try { return callback(work); } finally { context = previous; }
+    };
+  } };
+  new Function("require", "__dirname", "options", "track", "runner", patched)(
+    (name: string) => name === "node:path" ? { join: () => "bridge" } : bridge, "fixture", options,
+    (_work: Promise<void>, _suppress: boolean, child: string) => events.push({ context, child }),
+    () => { cleanup = options.registerCleanup; }
+  );
+  context = "different-agent";
+  cleanup!(Promise.resolve());
+  expect(events).toEqual([{ context: "original", child: "child" }]);
+  expect(context).toBe("different-agent");
+});
+
+test("native cleanup tracking fails closed when its runtime anchor changes", () => {
+  expect(() => patchSubagentCleanupTracking("options.registerCleanup=changed;")).toThrow("Incompatible subagent runtime anchor");
+});
+
+test("complete runtime ownership patches are idempotent and reject missing cleanup binding", () => {
+  const runtime = readFileSync(new URL("../../vendor/zcode.cjs", import.meta.url), "utf8");
+  expect(patchSubagentExecution(runtime) === runtime).toBe(true);
+  expect(() => patchSubagentExecution(runtime.replace(".bindSubagentExecution(", ".outdatedCleanupBinding(")))
+    .toThrow("Incomplete subagent execution patch");
 });

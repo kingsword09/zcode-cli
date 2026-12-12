@@ -11,7 +11,54 @@ interface Execution {
   executionId: string;
 }
 
-const active = new AsyncLocalStorage<{ retain(): () => void }>();
+const active = new AsyncLocalStorage<ExecutionLease | undefined>();
+
+class ExecutionLease {
+  private references = 0;
+  private closed = false;
+  private lateTrackingReported = false;
+
+  constructor(private readonly db: DatabaseSync, private readonly task: Execution) {}
+
+  retain(): (() => void) | undefined {
+    if (this.closed) return;
+    this.references++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.references !== 0) return;
+      // AsyncLocalStorage descendants may outlive this lease. They must never
+      // revive its reference count or close its connection a second time.
+      this.closed = true;
+      if (this.db.isOpen) this.db.close();
+    };
+  }
+
+  report(event: string, error?: unknown): void {
+    try {
+      process.stderr.write(JSON.stringify({
+        event,
+        agentId: this.task.agentId,
+        childSessionId: this.task.childSessionId,
+        executionId: this.task.executionId,
+        ...(error === undefined ? {} : { error: String(error).slice(0, 512) })
+      }) + "\n");
+    } catch { /* Reporting cleanup failures must not reject a detached promise. */ }
+  }
+
+  track(work: Promise<unknown>): void {
+    const release = this.retain();
+    if (!release) {
+      if (!this.lateTrackingReported) {
+        this.lateTrackingReported = true;
+        this.report("subagent.execution.late_tracking");
+      }
+      return;
+    }
+    void work.then(release, release).catch(error => this.report("subagent.execution.release_failed", error));
+  }
+}
 
 function lockPath(output: string, child: string): string {
   const key = createHash("sha256").update(child).digest("hex");
@@ -67,8 +114,8 @@ export function subagentExecutionState(output?: string, child?: string): "held" 
 export async function withSubagentExecution<T>(task: Execution, resume: boolean, work: () => Promise<T>): Promise<T> {
   mkdirSync(dirname(task.outputFile), { recursive: true });
   const db = openDatabase(lockPath(task.outputFile, task.childSessionId));
-  let references = 1;
-  const release = () => { if (--references === 0) db.close(); };
+  const lease = new ExecutionLease(db, task);
+  const release = lease.retain()!;
   try {
     // EXCLUSIVE locking mode retains the OS lock across COMMIT. The marker is
     // durable before the model starts and a killed process drops its lock.
@@ -90,20 +137,28 @@ export async function withSubagentExecution<T>(task: Execution, resume: boolean,
     db.prepare("INSERT OR REPLACE INTO execution VALUES (1, ?)").run(task.executionId);
     db.exec("COMMIT");
   } catch (error) {
-    db.close();
+    try { release(); } catch (closeError) { lease.report("subagent.execution.release_failed", closeError); }
     if (busy(error)) throw new Error("This agent execution is still owned by a runtime.");
     throw error;
   }
   try {
-    return await active.run({ retain() { references++; return release; } }, work);
+    return await active.run(lease, work);
   } finally {
     release();
   }
 }
 
+// Native cleanup can be invoked from a different agent's asynchronous context.
+// Capture its owner when the runner starts, rather than when cleanup finishes.
+export function bindSubagentExecution<Args extends unknown[], Result>(
+  callback: (...args: Args) => Result
+): (...args: Args) => Result {
+  const lease = active.getStore();
+  return (...args) => active.run(lease, callback, ...args);
+}
+
 // The native port tracks both detached finalization and the underlying child
 // promise (which can outlive cancellation). Keep the lock until both settle.
 export function trackSubagentExecution(work: Promise<unknown>): void {
-  const release = active.getStore()?.retain();
-  if (release) void work.then(release, release);
+  active.getStore()?.track(work);
 }

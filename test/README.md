@@ -84,6 +84,7 @@ Counts describe this reset, not an assertion that future suites must have a fixe
 | `session-lifecycle.test.cjs` | Concurrent first writes create duplicate sessions or failed title writes claim success. |
 | `sqlite-session-store.test.cjs` | Migration races corrupt the database, lock exhaustion commits data, killed writes survive rollback, or native timeout policy disappears. |
 | `sqlite-recovery.test.cjs` | Retrying duplicates records/counters, enters a caller's transaction, blocks the event loop, loses update order, or persists work after close. |
+| `subagent-execution.test.cjs` | Delayed cleanup crashes the process, cleanup retains another agent's lock, ownership ends before detached work settles, or simultaneous resumes duplicate an execution. |
 
 Use Node's SQLite driver, never Bun's substitute. Lock holders are separate
 processes; databases and homes are temporary. Production-length lock delays and
