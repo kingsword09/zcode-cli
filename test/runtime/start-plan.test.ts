@@ -30,6 +30,23 @@ test("Start Plan patch separates catalog, login, account projection and auth and
   expect(patched).not.toContain("-start-plan$");
 });
 
+test("Start Plan patch follows renamed minifier variables", () => {
+  const minified = fixture
+    .replaceAll("c.access", "x.access")
+    .replaceAll("c?.type", "x?.type")
+    .replaceAll("c.mode", "x.mode")
+    .replaceAll("c.accountType", "x.accountType")
+    .replaceAll("family:c.", "family:x.")
+    .replaceAll("providerId:i", "providerId:z")
+    .replaceAll("modelId:u", "modelId:m")
+    .replaceAll(".filter(o=>o.family===e)", ".filter(p=>p.family===f)");
+  const patched = patchRuntimeStartPlan(minified);
+  expect(hasRuntimeStartPlan(patched)).toBe(true);
+  expect(patched).toContain('x.mode==="start-plan"');
+  expect(patched).toContain('p.mode==="individual-coding-plan"');
+  expect(() => parse(patched, { ecmaVersion: "latest" })).not.toThrow();
+});
+
 test.each([
   fixture.replace('c.mode==="individual-coding-plan"', 'c.mode==="changed"'),
   fixture.replace('.filter(o=>o.family===e)', '.filter(o=>o.family!==e)'),

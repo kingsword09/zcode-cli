@@ -14,7 +14,7 @@ test("the native provider config service is exposed through an idempotent TUI br
   const patched = patchRuntimeProviderManagement(runtime);
   expect(hasRuntimeProviderManagement(patched)).toBe(true);
   expect(patchRuntimeProviderManagement(patched)).toBe(patched);
-  expect(patched).toContain("providerConfigService:u.configService");
+  expect(patched).toMatch(/providerConfigService:[A-Za-z_$][\w$]*\.configService/u);
   expect(patched).toContain("savePersonalProviderOverlay");
   expect(patched).toContain("createPersonalProvider");
   expect(patched).toContain("savePersonalModelDraft");
@@ -40,7 +40,7 @@ test("provider bridge persists native mutations, validates drafts, preserves key
     const queryInit = initialize(query + "=r(");
     const registryInit = initialize(registry + "=class");
     const main = symbol("main");
-    const runtime = source.replace(new RegExp(main + '\\(\\);async function ' + main), "async function " + main)
+    const runtime = source.replace(`${main}();async function ${main}`, `async function ${main}`)
       + "\n" + queryInit + "();" + registryInit + "();module.exports={attach:" + query + ",Registry:" + registry + "};\n";
     const runtimeFile = join(directory, "native.cjs");
     await writeFile(runtimeFile, runtime);

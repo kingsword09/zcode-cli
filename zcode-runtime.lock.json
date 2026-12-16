@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "appVersion": "4.2.0",
+  "appVersion": "4.2.1",
   "platform": "linux",
   "arch": "x64",
-  "url": "https://cdn-zcode.z.ai/zcode/electron/releases/4.2.0/linux-x64/ZCode-4.2.0-linux-x64.deb",
-  "sha512": "T7U0QLOJmpny6JIggDE8Zr8ssLgoOIYO8M9ho1QMnjQUyeMbSX/cuGfF7ks1mHE8s3tUGRlUbdFsGun9TeABrA=="
+  "url": "https://cdn-zcode.z.ai/zcode/electron/releases/4.2.1/linux-x64/ZCode-4.2.1-linux-x64.deb",
+  "sha512": "s/tCOpC6QBnc//5nugokds4YS81byMs8h792lOpYwmh/0jmlnGTd+ylx+rGA4dPDHZlFSNcERJou12LDxsz2KA=="
 }

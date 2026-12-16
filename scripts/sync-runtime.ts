@@ -455,12 +455,27 @@ export function patchRuntimeAgentAutoBackground(runtime: string): string {
   return runtime.replace(anchor, marker);
 }
 
-/** 0.17.1 tracks detached lifecycle promises and records rejections itself. */
+/** Detects native detached-agent startup rejection and cleanup tracking. */
 export function hasRuntimeTrackedDetachedAgentLifecycle(runtime: string): boolean {
-  const detached = /onSessionStartFailed:([A-Za-z_$][\w$]*)\.reject\},[A-Za-z_$][\w$]*\.dispose\),!0\);try\{await \1\.promise\}/u
+  const identifier = "[A-Za-z_$][\\w$]*";
+  const detached = new RegExp(
+    `onSessionStartFailed:(${identifier})\\.reject\\},${identifier}\\.dispose\\),!0(?:,${identifier}(?:\\.agentId)?)?\\);try\\{await \\1\\.promise\\}`,
+    "u"
+  )
     .test(runtime);
-  const tracker = /\.then\(\(\)=>[A-Za-z_$][\w$]*\.delete\([A-Za-z_$][\w$]*\),[A-Za-z_$][\w$]*=>\{[A-Za-z_$][\w$]*\.delete\([A-Za-z_$][\w$]*\),[A-Za-z_$][\w$]*&&[A-Za-z_$][\w$]*\.push\(/u
-    .test(runtime);
+  const legacyTracker = new RegExp(
+    `\\.then\\(\\(\\)=>${identifier}\\.delete\\(${identifier}\\),${identifier}=>\\{${identifier}\\.delete\\(${identifier}\\),${identifier}\\.push\\(`,
+    "u"
+  ).test(runtime);
+  const release = new RegExp(`let (${identifier})=r\\(\\(\\)=>\\{if\\((${identifier})\\.delete\\((${identifier})\\),`, "u").exec(runtime);
+  const releaseTracksRejection = release
+    ? new RegExp(
+      `${escapeRegExpName(release[3]!)}\\.then\\(${escapeRegExpName(release[1]!)},(${identifier})=>\\{`
+        + `${escapeRegExpName(release[1]!)}\\(\\),${identifier}&&${identifier}\\.push\\(\\1\\)\\}\\),${escapeRegExpName(release[3]!)}`,
+      "u"
+    ).test(runtime)
+    : false;
+  const tracker = legacyTracker || releaseTracksRejection;
   return detached && tracker;
 }
 

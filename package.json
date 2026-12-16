@@ -1,6 +1,6 @@
 {
   "name": "zcode-app-cli",
-  "version": "4.2.0-54",
+  "version": "4.2.1-54",
   "description": "Unofficial terminal client for the ZCode agent runtime",
   "keywords": [
     "agent",

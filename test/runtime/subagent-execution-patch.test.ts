@@ -2,6 +2,18 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parse } from "acorn";
 import { patchSubagentCleanupTracking, patchSubagentExecution, patchSubagentPromiseTracking } from "../../scripts/runtime-subagent-execution.ts";
+import { hasRuntimeTrackedDetachedAgentLifecycle } from "../../scripts/sync-runtime.ts";
+
+const detachedLifecycle = 'onSessionStartFailed:ready.reject},lifecycle.dispose),!0,task.agentId);try{await ready.promise}';
+const nativeReleaseTracker = 'let release=r(()=>{if(pending.delete(work),taskId===void 0)return;let tasks=byTask.get(taskId);tasks?.delete(work),tasks?.size===0&&byTask.delete(taskId)},"release");return work.then(release,error=>{release(),suppress&&errors.push(error)}),work';
+
+test("detached lifecycle verification recognizes the runtime's release callback", () => {
+  const runtime = readFileSync(new URL("../../vendor/zcode.cjs", import.meta.url), "utf8");
+  expect(hasRuntimeTrackedDetachedAgentLifecycle(runtime)).toBe(true);
+  expect(hasRuntimeTrackedDetachedAgentLifecycle(`${detachedLifecycle}${nativeReleaseTracker}`)).toBe(true);
+  expect(hasRuntimeTrackedDetachedAgentLifecycle(`${detachedLifecycle}${nativeReleaseTracker.replace("suppress&&errors.push(error)", "void 0")}`)).toBe(false);
+  expect(hasRuntimeTrackedDetachedAgentLifecycle(`${detachedLifecycle}.then(()=>pending.delete(work),error=>{pending.delete(work),errors.push(error)})`)).toBe(true);
+});
 
 test("subagent execution tracking supports the expression-bodied runtime port", () => {
   const patched = patchSubagentPromiseTracking(
