@@ -33,6 +33,8 @@ import { hasRuntimeAppServerStandaloneAuth, patchRuntimeAppServerStandaloneAuth 
 export { hasRuntimeAppServerStandaloneAuth, patchRuntimeAppServerStandaloneAuth } from "./runtime-app-server-patches.ts";
 import { hasRuntimeProviderManagement, patchRuntimeProviderManagement } from "./runtime-provider-management-patch.ts";
 export { hasRuntimeProviderManagement, patchRuntimeProviderManagement } from "./runtime-provider-management-patch.ts";
+import { hasRuntimeModelErrorSerialization, patchRuntimeModelErrorSerialization } from "./runtime-model-error-patches.ts";
+export { hasRuntimeModelErrorSerialization, patchRuntimeModelErrorSerialization } from "./runtime-model-error-patches.ts";
 import { hasRuntimeConfigurationDiagnostics, patchRuntimeConfigurationDiagnostics } from "./runtime-config-diagnostic-patches.ts";
 import { hasRuntimeResolvedContextWindow, patchRuntimeResolvedContextWindow } from "./runtime-context-window-patches.ts";
 export { hasRuntimeResolvedContextWindow, patchRuntimeResolvedContextWindow } from "./runtime-context-window-patches.ts";
@@ -1832,6 +1834,12 @@ export const runtimePatchPlan: readonly RuntimePatchDefinition[] = [
     verify: (runtime) => /reloadModelOptions:[A-Za-z_$][\w$]*\.reloadModelOptions/u.test(runtime)
       && runtime.includes(".reloadModelOptions=async()=>")
       && hasRuntimeProviderManagement(runtime)
+  },
+  {
+    id: "model-error-serialization",
+    requirement: "required",
+    apply: patchRuntimeModelErrorSerialization,
+    verify: hasRuntimeModelErrorSerialization
   },
   {
     id: "goal-failure-pause",
