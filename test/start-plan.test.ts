@@ -32,6 +32,17 @@ test.each(["zai", "bigmodel"])("%s Start Plan uses the shared JWT without Coding
   expect(f.reads.flat().some(key => key.startsWith("account-provider:"))).toBe(false);
 });
 
+test("a zai_cn Desktop session authorizes the bigmodel Start Plan using its raw profile key", async () => {
+  const f = fixture("zai_cn");
+  const result = await refreshStandaloneStartPlanRequest(f.store, {
+    providerId: "account:bigmodel-start-plan", accountAccess: { mode: "start-plan", accountType: "bigmodel" },
+  });
+  expect(result.requestAuth.apiKey).toBe(f.values.zcodejwttoken);
+  expect(f.reads.flat()).toContain("oauth:zai_cn:user_info");
+  expect(f.reads.flat()).not.toContain("oauth:bigmodel:user_info");
+  expect(await readStartPlanSession(f.store)).toMatchObject({ family: "bigmodel", identity: "desktop-user" });
+});
+
 test("a Bearer-prefixed stored JWT is normalized", async () => {
   const f = fixture(), jwt = f.values.zcodejwttoken;
   f.values.zcodejwttoken = ` Bearer ${jwt} `;
@@ -80,6 +91,12 @@ test.each(["oauth:active_provider", "oauth:zai:user_info", "zcodejwttoken"])("a 
   const f = fixture();
   f.setReadHook(() => { if (f.reads.length === 3) f.values[key] = null; });
   await expect(refreshStandaloneStartPlanRequest(f.store, input)).rejects.toThrow("start_plan_login_required");
+});
+
+test("a zai_cn session snapshot is invalidated when the raw active provider changes", async () => {
+  const f = fixture("zai_cn");
+  f.setReadHook(() => { if (f.reads.length === 3) f.values["oauth:active_provider"] = "bigmodel"; });
+  expect(await readStartPlanSession(f.store)).toBeUndefined();
 });
 
 test("each request rereads the session, and an in-flight retry cannot change account or JWT", async () => {
