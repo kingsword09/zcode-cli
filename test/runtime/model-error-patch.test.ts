@@ -43,6 +43,18 @@ test("setModel errors name the missing provider/model instead of interpolating t
     .toThrow("Provider Registry 中不存在 Model: account:acct/GLM-5.4");
 });
 
+test("an unrelated serialization marker does not satisfy the runtime patch check", () => {
+  const withDecoy = "const unrelated = `Model: ${typeof model}`;";
+  expect(hasRuntimeModelErrorSerialization(withDecoy)).toBe(false);
+  expect(() => patchRuntimeModelErrorSerialization(withDecoy))
+    .toThrow("setModel message missing or ambiguous");
+});
+
+test("ambiguous setModel error anchors fail instead of patching only one occurrence", () => {
+  expect(() => patchRuntimeModelErrorSerialization(`${snippet}\n${snippet}`))
+    .toThrow("setModel message missing or ambiguous");
+});
+
 test.skipIf(!existsSync(vendorFile))("the real runtime setModel error is serialized without breaking the bundle", async () => {
   const runtime = await readFile(vendorFile, "utf8");
   const patched = patchRuntimeModelErrorSerialization(runtime);
