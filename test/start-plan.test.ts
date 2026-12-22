@@ -37,7 +37,7 @@ test("a zai_cn Desktop session authorizes the bigmodel Start Plan using its raw 
   const result = await refreshStandaloneStartPlanRequest(f.store, {
     providerId: "account:bigmodel-start-plan", accountAccess: { mode: "start-plan", accountType: "bigmodel" },
   });
-  expect(result.requestAuth.apiKey).toBe(f.values.zcodejwttoken);
+  expect(result.requestAuth.apiKey).toBe(f.values.zcodejwttoken!);
   expect(f.reads.flat()).toContain("oauth:zai_cn:user_info");
   expect(f.reads.flat()).not.toContain("oauth:bigmodel:user_info");
   expect(await readStartPlanSession(f.store)).toMatchObject({ family: "bigmodel", identity: "desktop-user" });

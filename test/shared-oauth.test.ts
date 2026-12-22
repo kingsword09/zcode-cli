@@ -4,7 +4,7 @@ import { sharedOAuthCredentialReader, zaiBusinessAccessToken } from "../src/shar
 const zai = "account:zai-individual-coding-plan", bigmodel = "account:bigmodel-individual-coding-plan";
 const identity = (id: string) => `account-provider:${id}:identity`;
 const source = (id: string) => `account-provider:${id}:auth-source`;
-const catalog = async () => [{ providerId: zai, family: "zai" }, { providerId: bigmodel, family: "bigmodel" }];
+const catalog = async () => [{ providerId: zai, family: "zai" as const }, { providerId: bigmodel, family: "bigmodel" as const }];
 
 function fixture(initial: Record<string, string> = {}) {
   const values: Record<string, string> = { ...initial };
