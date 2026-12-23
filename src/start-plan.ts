@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { profileIdentity } from "./shared-oauth.ts";
+import { canonicalOAuthFamily, parseOAuthActiveProvider, profileIdentity, type OAuthAccountFamily } from "./shared-oauth.ts";
 
 interface CredentialReader {
   loadMany(keys: string[]): Promise<Record<string, string | null>>;
 }
 
 interface StartPlanSession {
-  family: "zai" | "bigmodel";
+  family: OAuthAccountFamily;
   identity: string;
   token: string;
 }
@@ -40,14 +40,15 @@ export async function readStartPlanSession(store: CredentialReader, signal?: Abo
   const activeKey = "oauth:active_provider", tokenKey = "zcodejwttoken";
   const active = await store.loadMany([activeKey]);
   signal?.throwIfAborted();
-  const family = active[activeKey];
-  if (family !== "zai" && family !== "bigmodel") return undefined;
-  const profileKey = `oauth:${family}:user_info`;
+  const rawProvider = parseOAuthActiveProvider(active[activeKey]);
+  if (!rawProvider) return undefined;
+  const family = canonicalOAuthFamily(rawProvider);
+  const profileKey = `oauth:${rawProvider}:user_info`;
   const keys = [activeKey, tokenKey, profileKey];
   const values = await store.loadMany(keys);
   signal?.throwIfAborted();
   const identity = profileIdentity(values[profileKey]), token = usableToken(values[tokenKey]);
-  if (values[activeKey] !== family || !identity || !token) return undefined;
+  if (values[activeKey] !== rawProvider || !identity || !token) return undefined;
   const current = await store.loadMany(keys);
   signal?.throwIfAborted();
   if (keys.some(key => current[key] !== values[key])) return undefined;

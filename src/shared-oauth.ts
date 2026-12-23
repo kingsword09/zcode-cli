@@ -2,14 +2,26 @@ interface CredentialReader {
   loadMany(keys: string[]): Promise<Record<string, string | null>>;
 }
 
+export type OAuthActiveProvider = "zai" | "bigmodel" | "zai_cn";
+export type OAuthAccountFamily = "zai" | "bigmodel";
+
 interface AccountProvider {
   providerId: string;
-  family: string;
+  family: OAuthAccountFamily;
 }
 
 const activeProviderKey = "oauth:active_provider";
 const identityKey = (provider: string) => `account-provider:${provider}:identity`;
 const sourceKey = (provider: string) => `account-provider:${provider}:auth-source`;
+
+export function parseOAuthActiveProvider(value: string | null | undefined): OAuthActiveProvider | null {
+  if (value === "zai" || value === "bigmodel" || value === "zai_cn") return value;
+  return null;
+}
+
+export function canonicalOAuthFamily(provider: OAuthActiveProvider): OAuthAccountFamily {
+  return provider === "zai_cn" ? "bigmodel" : provider;
+}
 
 export function profileIdentity(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -40,12 +52,13 @@ export function sharedOAuthCredentialReader<T extends CredentialReader>(
     // Do not decrypt stale CLI identities for OAuth, or unrelated OAuth data for manual keys.
     const overridden = new Set(shared.map(provider => identityKey(provider.providerId)));
     const values = await store.loadMany([...keys.filter(key => !overridden.has(key)), activeProviderKey]);
-    const family = values[activeProviderKey];
+    const rawProvider = parseOAuthActiveProvider(values[activeProviderKey]);
+    const family = rawProvider ? canonicalOAuthFamily(rawProvider) : null;
     let identity: string | null = null;
-    if (family && shared.some(provider => provider.family === family)) {
-      const profileKey = `oauth:${family}:user_info`;
+    if (rawProvider && family && shared.some(provider => provider.family === family)) {
+      const profileKey = `oauth:${rawProvider}:user_info`;
       const current = await store.loadMany([activeProviderKey, profileKey]);
-      if (current[activeProviderKey] === family) identity = profileIdentity(current[profileKey]);
+      if (current[activeProviderKey] === rawProvider) identity = profileIdentity(current[profileKey]);
     }
     for (const provider of shared) {
       values[identityKey(provider.providerId)] = provider.family === family ? identity : null;
