@@ -1676,6 +1676,10 @@ class ZCodeTui {
         return { consume: true };
       }
       if (matchesKey(data, "ctrl+v")) {
+        void this.pasteClipboard();
+        return { consume: true };
+      }
+      if (matchesKey(data, "alt+v")) {
         void this.attachClipboardImage();
         return { consume: true };
       }
@@ -3801,6 +3805,53 @@ class ZCodeTui {
       this.pendingAttachments.push(attachment);
       this.syncAttachmentBar();
       this.addNotice(`${attachmentSummary([attachment])}.`, "muted");
+    } catch (error) {
+      this.addNotice(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      this.updateActivity(undefined);
+    }
+  }
+
+  private async pasteClipboard(): Promise<void> {
+    const readClipboardImage = this.options.readClipboardImage;
+    const readClipboardText = this.options.readClipboardText;
+    if (!readClipboardImage && !readClipboardText) {
+      this.addNotice("Clipboard access is unavailable; use your terminal paste shortcut for text or /paste-image for images.", "warning");
+      return;
+    }
+
+    this.updateActivity("reading clipboard…");
+    let imageReadError: unknown;
+    try {
+      if (readClipboardImage) {
+        try {
+          const attachment = clipboardImageAttachment(await readClipboardImage());
+          if (attachment) {
+            if (this.activeSubmissions > 0) {
+              this.addNotice("Wait for the active turn before attaching an image.", "warning");
+              return;
+            }
+            this.pendingAttachments.push(attachment);
+            this.syncAttachmentBar();
+            this.addNotice(`${attachmentSummary([attachment])}.`, "muted");
+            return;
+          }
+        } catch (error) {
+          imageReadError = error;
+        }
+      }
+
+      if (readClipboardText) {
+        const text = await readClipboardText();
+        if (text) {
+          this.editor.insertTextAtCursor(text);
+          this.ui.requestRender();
+          return;
+        }
+      }
+
+      if (imageReadError) throw imageReadError;
+      this.addNotice("No supported clipboard content found. Text paste from the terminal is still available.", "warning");
     } catch (error) {
       this.addNotice(error instanceof Error ? error.message : String(error), "error");
     } finally {

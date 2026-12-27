@@ -178,6 +178,7 @@ export interface TuiOptions extends RuntimeAdapter {
   stderr?: NodeJS.WriteStream;
   listWorkspacePathSuggestions?: ListWorkspacePathSuggestions;
   writeClipboardText?: (text: string) => Promise<void>;
+  readClipboardText?: (options?: { abortSignal?: AbortSignal }) => Promise<string | undefined>;
   readClipboardImage?: (options?: { abortSignal?: AbortSignal }) => Promise<unknown>;
 }
 
