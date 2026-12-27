@@ -63,6 +63,10 @@ export class ToolTreeView implements Component {
   render(width: number): string[] {
     const lines = [...this.tool.render(width)];
     if (this.children.length === 0) return lines;
+    if (!this.expanded && this.tool.isUltraCompact()) {
+      for (const child of this.children) lines.push(...child.render(width));
+      return lines;
+    }
     if (!this.expanded && this.tool.isTerminal()) {
       const count = this.descendantCount();
       lines.push(truncateToWidth(

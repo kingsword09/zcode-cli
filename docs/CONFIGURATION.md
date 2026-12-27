@@ -659,6 +659,24 @@ mode**. `ZCODE_TUI_MODE=fullscreen` or `ZCODE_TUI_MODE=regular` temporarily
 overrides the saved value for the current shell; the settings picker labels
 this override and does not remove it.
 
+### Tool call display
+
+Tool calls use the regular multi-line card by default. Set `ui.toolCallStyle` to
+`"compact"` for one-line summaries, or `"ultra"` to hide tool arguments and
+results and show only the tool name, status, and token usage actually supplied
+by the runtime. When per-tool telemetry is missing, the summary says so instead
+of estimating tokens from text. Press Ctrl+O on a tool block to expand its
+details. This setting is also available under **Tool call display** in
+`/settings` (or `/config`).
+
+```json
+{
+  "ui": {
+    "toolCallStyle": "ultra"
+  }
+}
+```
+
 Fullscreen mode is restored on normal exit and on handled `SIGINT`, `SIGTERM`,
 or `SIGHUP` shutdowns. A hard `SIGKILL` cannot be intercepted by any terminal
 application.

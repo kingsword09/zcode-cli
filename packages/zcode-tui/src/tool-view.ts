@@ -18,6 +18,7 @@ import { isPlanUpdateTool, planCard, planHasHiddenItems, PlanUpdateView } from "
 import { sanitizeTerminalText, truncateGraphemes } from "./terminal-text.ts";
 import { asString, isRecord } from "./types.ts";
 import { createTheme, type ZCodeTheme } from "./theme.ts";
+import { formatTokens } from "./goal-status.ts";
 import {
   compactToolPayloads,
   isOmittedBinaryPayload
@@ -51,6 +52,13 @@ export interface ToolViewOptions {
   retainedPayloadTruncated?: boolean;
   previewRows?: number | (() => number | undefined);
 }
+
+type ToolTokenUsage = {
+  input?: number;
+  output?: number;
+  reasoning?: number;
+  total?: number;
+};
 
 interface ToolImage {
   data: string;
@@ -278,6 +286,51 @@ function errorText(value: unknown): string | undefined {
   return code ? sanitizeTerminalText(code, { preserveSgr: false }) : undefined;
 }
 
+function tokenUsage(options: ToolViewOptions): ToolTokenUsage {
+  const result = isRecord(options.result) ? options.result : undefined;
+  const records = [
+    result,
+    result && isRecord(result.usage) ? result.usage : undefined,
+    result && isRecord(result.tokenUsage) ? result.tokenUsage : undefined,
+    result && isRecord(result.token_usage) ? result.token_usage : undefined,
+    result && isRecord(result.metrics) ? result.metrics : undefined
+  ].filter((record): record is Record<string, unknown> => Boolean(record));
+  const fromRecords = (keys: string[]): number | undefined => {
+    for (const record of records) {
+      for (const key of keys) {
+        const value = record[key];
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+      }
+    }
+    return undefined;
+  };
+  const progress = options.progress;
+  return {
+    input: progress?.inputTokens ?? fromRecords(["inputTokens", "input_tokens", "promptTokens", "prompt_tokens"]),
+    output: progress?.outputTokens ?? fromRecords(["outputTokens", "output_tokens", "completionTokens", "completion_tokens"]),
+    reasoning: progress?.reasoningTokens ?? fromRecords(["reasoningTokens", "reasoning_tokens", "thinkingTokens", "thinking_tokens"]),
+    total: progress?.totalTokens ?? fromRecords(["totalTokens", "total_tokens"])
+  };
+}
+
+function ultraCompactToolLine(options: ToolViewOptions, theme: ZCodeTheme): string {
+  const presentation = statePresentation(options.state, theme);
+  const usage = tokenUsage(options);
+  const breakdown = [
+    usage.input !== undefined ? `in ${formatTokens(usage.input)}` : undefined,
+    usage.output !== undefined ? `out ${formatTokens(usage.output)}` : undefined,
+    usage.reasoning !== undefined ? `thinking ${formatTokens(usage.reasoning)}` : undefined
+  ].filter((value): value is string => value !== undefined);
+  const tokenText = breakdown.length > 0
+    ? `${breakdown.join(" · ")} tokens`
+    : usage.total !== undefined
+      ? `total ${formatTokens(usage.total)} tokens`
+      : "token usage unavailable";
+  const state = presentation.suffix ?? options.state.toLowerCase();
+  const name = sanitizeTerminalText(options.name, { preserveSgr: false }) || "Tool";
+  return `${presentation.icon} ${theme.bold(name)} ${theme.muted(`· ${state} · ${tokenText} · Ctrl+O for details`)}`;
+}
+
 function statePresentation(state: string, theme: ZCodeTheme): { icon: string; suffix?: string } {
   const normalized = state.toLowerCase();
   if (normalized === "complete" || normalized === "completed" || normalized === "success") {
@@ -436,6 +489,7 @@ export class ToolExecutionView extends Container {
   private hiddenContent = false;
   private previewTruncated = false;
   private compact = false;
+  private ultraCompact = false;
   private dirty = true;
   private readonly card = new Box(1, 0);
   private readonly imageHost = new Container();
@@ -460,9 +514,21 @@ export class ToolExecutionView extends Container {
   }
 
   setCompact(compact: boolean): void {
-    if (this.compact === compact) return;
+    if (this.compact === compact && (compact || !this.ultraCompact)) return;
     this.compact = compact;
+    if (!compact) this.ultraCompact = false;
     this.dirty = true;
+  }
+
+  setUltraCompact(enabled: boolean): void {
+    if (this.ultraCompact === enabled) return;
+    this.ultraCompact = enabled;
+    if (enabled) this.compact = true;
+    this.dirty = true;
+  }
+
+  isUltraCompact(): boolean {
+    return this.ultraCompact;
   }
 
   isExpanded(): boolean {
@@ -476,6 +542,10 @@ export class ToolExecutionView extends Container {
   }
 
   override render(width: number): string[] {
+    if (this.ultraCompact && !this.expanded) {
+      const line = truncateToWidth(ultraCompactToolLine(this.options, this.theme), Math.max(1, width));
+      return new Text(line, 0, 0).render(width);
+    }
     if (this.compact && !this.expanded) {
       const options = materializeToolText(this.options);
       const specialized = specializedToolRender({

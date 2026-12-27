@@ -99,6 +99,9 @@ export function normalizeEvent(value: unknown): StreamEvent | null {
     ? describeError(body)
     : undefined;
   const originMeta = nestedRecord(body, "originMeta");
+  const tokenTelemetry = nestedRecord(body, "tokenUsage")
+    ?? nestedRecord(body, "token_usage")
+    ?? nestedRecord(body, "usage");
   const subagentMessage = nestedRecord(body, "subagentMessage");
   const streamRecovery = nestedRecord(body, "streamRecovery");
   const recordNumber = (record: UnknownRecord | undefined, key: string): number | undefined => {
@@ -204,7 +207,14 @@ export function normalizeEvent(value: unknown): StreamEvent | null {
       childSessionId: asString(body.childSessionId),
       childToolCallId: asString(body.childToolCallId),
       totalToolUseCount: number("totalToolUseCount"),
-      totalTokens: number("totalTokens"),
+      totalTokens: number("totalTokens") ?? number("total_tokens")
+        ?? recordNumber(tokenTelemetry, "totalTokens") ?? recordNumber(tokenTelemetry, "total_tokens"),
+      inputTokens: number("inputTokens") ?? number("input_tokens")
+        ?? recordNumber(tokenTelemetry, "inputTokens") ?? recordNumber(tokenTelemetry, "input_tokens"),
+      outputTokens: number("outputTokens") ?? number("output_tokens")
+        ?? recordNumber(tokenTelemetry, "outputTokens") ?? recordNumber(tokenTelemetry, "output_tokens"),
+      reasoningTokens: number("reasoningTokens") ?? number("reasoning_tokens")
+        ?? recordNumber(tokenTelemetry, "reasoningTokens") ?? recordNumber(tokenTelemetry, "reasoning_tokens"),
       outputFile: asString(body.outputFile),
       backgroundTaskId: asString(body.backgroundTaskId)
     },

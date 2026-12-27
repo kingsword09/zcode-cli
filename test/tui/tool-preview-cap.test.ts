@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { createTheme } from "../../packages/zcode-tui/src/theme.ts";
+import { ToolGroupView } from "../../packages/zcode-tui/src/tool-group-view.ts";
+import { ToolTreeView } from "../../packages/zcode-tui/src/tool-tree-view.ts";
 import { ToolExecutionView } from "../../packages/zcode-tui/src/tool-view.ts";
 
 const theme = createTheme(true);
@@ -48,6 +50,107 @@ describe("live tool card viewport-aware preview cap", () => {
     view.setExpanded(true);
     const expanded = view.render(100).join("\n");
     expect(expanded).toContain("line 8 of streaming output");
+  });
+
+  test("ultra-compact cards keep only status and available token telemetry until expanded", () => {
+    const view = new ToolExecutionView(theme, {
+      name: "Bash",
+      state: "complete",
+      input: { command: "printf private-command" },
+      result: {
+        stdout: "private tool output",
+        usage: { inputTokens: 1_200, outputTokens: 3_400, reasoningTokens: 8_100 }
+      }
+    });
+    view.setCompact(true);
+    view.setUltraCompact(true);
+
+    const summary = view.render(120);
+    expect(summary).toHaveLength(1);
+    expect(summary[0]).toContain("Bash");
+    expect(summary[0]).toContain("in 1.2K");
+    expect(summary[0]).toContain("out 3.4K");
+    expect(summary[0]).toContain("thinking 8.1K tokens");
+    expect(summary.join("\n")).not.toContain("private-command");
+    expect(summary.join("\n")).not.toContain("private tool output");
+    expect(view.hasHiddenContent()).toBe(true);
+
+    view.setExpanded(true);
+    const expanded = view.render(120).join("\n");
+    expect(expanded).toContain("private-command");
+    expect(expanded).toContain("private tool output");
+  });
+
+  test("ultra-compact mode reports missing telemetry without estimating tokens", () => {
+    const view = new ToolExecutionView(theme, {
+      name: "Read",
+      state: "complete",
+      input: { file_path: "README.md" },
+      result: "text output that is not token telemetry"
+    });
+    view.setCompact(true);
+    view.setUltraCompact(true);
+
+    const summary = view.render(120).join("\n");
+    expect(summary).toContain("token usage unavailable");
+    expect(summary).not.toContain("text output");
+    expect(summary).not.toContain("README.md");
+  });
+
+  test("ultra-compact mode falls back to total tokens when breakdowns are absent", () => {
+    const view = new ToolExecutionView(theme, {
+      name: "Agent",
+      state: "running",
+      progress: { totalTokens: 8_100 }
+    });
+    view.setCompact(true);
+    view.setUltraCompact(true);
+    expect(view.render(120).join("\n")).toContain("total 8.1K tokens");
+  });
+
+  test("grouped information tools each keep a one-line ultra-compact summary", () => {
+    const group = new ToolGroupView(theme);
+    for (const name of ["Read", "Grep"]) {
+      const tool = new ToolExecutionView(theme, {
+        name,
+        state: "complete",
+        input: { command: "hidden input" },
+        result: "hidden result"
+      });
+      tool.setCompact(true);
+      tool.setUltraCompact(true);
+      group.addTool(tool);
+    }
+
+    const lines = group.render(120);
+    expect(lines).toHaveLength(2);
+    expect(lines.join("\n")).toContain("Read");
+    expect(lines.join("\n")).toContain("Grep");
+    expect(lines.join("\n")).not.toContain("hidden input");
+    expect(lines.join("\n")).not.toContain("hidden result");
+  });
+
+  test("nested tool calls keep their one-line ultra-compact summaries", () => {
+    const root = new ToolExecutionView(theme, { name: "Agent", state: "complete" });
+    const child = new ToolExecutionView(theme, {
+      name: "Bash",
+      state: "complete",
+      input: { command: "hidden child input" },
+      result: "hidden child result"
+    });
+    root.setCompact(true);
+    root.setUltraCompact(true);
+    child.setCompact(true);
+    child.setUltraCompact(true);
+    const tree = new ToolTreeView(theme, root);
+    tree.addChild(new ToolTreeView(theme, child));
+
+    const lines = tree.render(120);
+    expect(lines).toHaveLength(2);
+    expect(lines.join("\n")).toContain("Agent");
+    expect(lines.join("\n")).toContain("Bash");
+    expect(lines.join("\n")).not.toContain("hidden child input");
+    expect(lines.join("\n")).not.toContain("hidden child result");
   });
 
   test.each(["complete", "failed"])("%s card ignores the live cap even when supplied", (state) => {

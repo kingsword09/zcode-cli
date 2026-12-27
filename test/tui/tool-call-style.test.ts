@@ -11,4 +11,8 @@ describe("tool call display setting", () => {
   test("accepts compact configuration", () => {
     expect(resolveToolCallStyle({ ui: { toolCallStyle: "compact" } })).toBe("compact");
   });
+
+  test("accepts ultra-compact configuration", () => {
+    expect(resolveToolCallStyle({ ui: { toolCallStyle: "ultra" } })).toBe("ultra");
+  });
 });

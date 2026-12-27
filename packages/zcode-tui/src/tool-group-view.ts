@@ -53,6 +53,9 @@ export class ToolGroupView implements Component {
   }
 
   render(width: number): string[] {
+    if (!this.expanded && this.tools.some((tool) => tool.isUltraCompact())) {
+      return this.tools.flatMap((tool) => tool.render(width));
+    }
     if (this.expanded) {
       const lines: string[] = [];
       for (const [index, tool] of this.tools.entries()) {
