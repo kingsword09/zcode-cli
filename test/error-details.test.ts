@@ -42,6 +42,19 @@ test("projected runtime errors show their cause before expansion and retain full
   expect(expanded).toContain("Phase: response");
 });
 
+test("tool progress normalizes per-tool token telemetry without inventing missing values", () => {
+  const event = normalizeEvent({ type: "tool_call_progress", input_tokens: 1_200, output_tokens: 3_400, reasoning_tokens: 8_100 })!;
+  expect(event.progress?.inputTokens).toBe(1_200);
+  expect(event.progress?.outputTokens).toBe(3_400);
+  expect(event.progress?.reasoningTokens).toBe(8_100);
+
+  const partial = normalizeEvent({ type: "tool_call_progress", usage: { total_tokens: 8_100 } })!;
+  expect(partial.progress?.inputTokens).toBeUndefined();
+  expect(partial.progress?.outputTokens).toBeUndefined();
+  expect(partial.progress?.reasoningTokens).toBeUndefined();
+  expect(partial.progress?.totalTokens).toBe(8_100);
+});
+
 test("short errors are fully visible and long errors remain expandable", () => {
   const short = new SystemEventView(createTheme(false), {
     tone: "error", title: "Turn failed", detail: "Invalid API key"

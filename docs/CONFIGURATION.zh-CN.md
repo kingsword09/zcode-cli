@@ -545,12 +545,14 @@ systemd-run --scope \
 
 工具调用默认使用现有的多行卡片。可在 `/settings` 或 `/config` 的 **Tool call display** 中
 选择 **Compact**，让每次工具调用以单行摘要显示；按 Ctrl+O 可展开查看完整输入和输出。
-该设置保存在 `ui.toolCallStyle`，支持 `regular`（默认）和 `compact`：
+选择 **Ultra-compact** 可隐藏工具参数和结果，只显示工具名、状态以及运行时实际提供的 token 用量；
+没有逐工具 token telemetry 时会显示不可用，不会根据字符数估算。按 Ctrl+O 可展开工具详情。
+该设置保存在 `ui.toolCallStyle`，支持 `regular`（默认）、`compact` 和 `ultra`：
 
 ```json
 {
   "ui": {
-    "toolCallStyle": "compact"
+    "toolCallStyle": "ultra"
   }
 }
 ```

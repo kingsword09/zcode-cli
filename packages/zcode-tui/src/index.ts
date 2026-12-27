@@ -1065,7 +1065,8 @@ class ZCodeTui {
   private setToolCallStyle(style: ToolCallStyle): void {
     this.toolCallStyle = style;
     for (const tool of this.toolViews.values()) {
-      tool.view.setCompact(style === "compact");
+      tool.view.setCompact(style !== "regular");
+      tool.view.setUltraCompact(style === "ultra");
     }
     this.ui.requestRender();
   }
@@ -3310,11 +3311,12 @@ class ZCodeTui {
       name: toolName ?? "tool",
       state: "preparing"
     });
-    view.setCompact(this.toolCallStyle === "compact");
+    view.setCompact(this.toolCallStyle !== "regular");
+    view.setUltraCompact(this.toolCallStyle === "ultra");
     const tree = new ToolTreeView(this.theme, view);
     let blockId: string;
     let group: ToolGroupView | undefined;
-    if (isGroupedInformationTool(toolName ?? "tool")) {
+    if (this.toolCallStyle !== "ultra" && isGroupedInformationTool(toolName ?? "tool")) {
       if (!this.currentToolGroup || (messageId && this.currentToolGroupMessageId !== messageId)) {
         this.currentToolGroup = new ToolGroupView(this.theme);
         this.currentToolGroupMessageId = messageId;
@@ -4880,7 +4882,7 @@ class ZCodeTui {
           {
             value: "tool-call-style",
             label: "Tool call display",
-            description: `Current: ${this.toolCallStyle === "compact" ? "Compact" : "Regular"}`
+            description: `Current: ${this.toolCallStyle === "ultra" ? "Ultra-compact" : this.toolCallStyle === "compact" ? "Compact" : "Regular"}`
           }
         ],
         selectedIndex: selectedSettingIndex
@@ -5053,9 +5055,19 @@ class ZCodeTui {
                 `${this.theme.success("✓")} ${this.theme.bold("Bash")} ${this.theme.muted('rg -n "compact" README.md · 3 matches · 120ms')}`,
                 this.theme.muted("  Ctrl+O to expand")
               ].join("\n"), 1, 0)
+            },
+            {
+              value: "ultra",
+              label: "Ultra-compact",
+              description: "Show only tool names, status and available token usage; Ctrl+O opens details",
+              preview: new Text([
+                this.theme.muted("Example tool card"),
+                `${this.theme.success("✓")} ${this.theme.bold("Bash")} ${this.theme.muted("· complete · in 1.2K · out 3.4K · thinking 8.1K tokens")}`,
+                this.theme.muted("  token usage unavailable when the runtime provides no per-tool telemetry")
+              ].join("\n"), 1, 0)
             }
           ],
-          selectedIndex: this.toolCallStyle === "compact" ? 1 : 0
+          selectedIndex: this.toolCallStyle === "ultra" ? 2 : this.toolCallStyle === "compact" ? 1 : 0
         });
         if (!selected) {
           feedback = "No changes · Esc closes settings";
@@ -5069,7 +5081,7 @@ class ZCodeTui {
         try {
           await writeToolCallStyle(next);
           this.setToolCallStyle(next);
-          feedback = `Tool call display: ${next} · saved`;
+          feedback = `Tool call display: ${next === "ultra" ? "ultra-compact" : next} · saved`;
         } catch (error) {
           this.addNotice(error instanceof Error ? error.message : String(error), "error");
           feedback = "Could not save the setting · select it to retry";

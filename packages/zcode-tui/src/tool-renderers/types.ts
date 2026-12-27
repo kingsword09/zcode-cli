@@ -20,6 +20,9 @@ export interface ToolProgressData {
   childToolCallId?: string;
   totalToolUseCount?: number;
   totalTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
   outputFile?: string;
   backgroundTaskId?: string;
 }

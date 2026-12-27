@@ -1,6 +1,6 @@
 import { readCliSettings, updateCliSettings } from "../../../src/model-access.ts";
 
-export type ToolCallStyle = "regular" | "compact";
+export type ToolCallStyle = "regular" | "compact" | "ultra";
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -10,7 +10,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 export function resolveToolCallStyle(config: unknown): ToolCallStyle {
   const value = record(record(config)?.ui)?.toolCallStyle;
-  return value === "compact" ? "compact" : "regular";
+  return value === "compact" || value === "ultra" ? value : "regular";
 }
 
 export async function readToolCallStyle(
