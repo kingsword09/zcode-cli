@@ -293,7 +293,9 @@ or discarded before injection returns to the editable next-turn queue.
 
 ### Image attachments
 
-Press `Ctrl+V` or run `/paste-image` to attach an image from the clipboard.
+Press `Ctrl+V` to paste clipboard content (images are attached; text is inserted
+at the cursor), or press `Alt+V` / run `/paste-image` to attach only an image.
+Terminal-native text paste remains supported.
 Pending images appear above the editor as complete `[Image #N]` tokens.
 Submitting a prompt moves those images into that user turn immediately, so they
 are removed from the pending row and cannot leak into the next prompt.
