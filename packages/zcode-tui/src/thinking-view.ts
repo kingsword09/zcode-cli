@@ -1,13 +1,16 @@
 import {
   Box,
   Markdown,
-  Text
+  Text,
+  truncateToWidth,
+  visibleWidth
 } from "@earendil-works/pi-tui";
 
 import type { ZCodeTheme } from "./theme.ts";
 import { sanitizeTerminalText } from "./terminal-text.ts";
 
 const maxLiveThinkingLines = 24;
+const maxLiveThinkingRows = 3;
 // Keep an unbroken physical line from expanding into an unbounded wrapped view.
 const maxLiveThinkingCharacters = 4_096;
 
@@ -161,7 +164,15 @@ export class ThinkingView extends Box {
       this.rebuild();
       this.dirty = false;
     }
-    return super.render(width);
+    const lines = super.render(width);
+    if (this.completed || this.expanded || lines.length <= maxLiveThinkingRows) return lines;
+    const detail = width >= 32 ? "· tail · Ctrl+O" : "· Ctrl+O";
+    const title = ` ${this.theme.accent("◇")} ${this.theme.bold("Thinking")} ${this.theme.muted(detail)}`;
+    const titleLine = truncateToWidth(title, width, "…");
+    return [
+      `${titleLine}${" ".repeat(Math.max(0, width - visibleWidth(titleLine)))}`,
+      ...lines.slice(-(maxLiveThinkingRows - 1))
+    ];
   }
 
   private rebuild(): void {
